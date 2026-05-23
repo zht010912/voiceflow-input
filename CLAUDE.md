@@ -2,10 +2,10 @@
 
 ## 项目背景
 VoiceFlow 是一个面向多场景文本输入的智能语音输入助手，支持中文、英文及中英混合语音输入。
-比赛版本采用 Web / PWA 原型验证核心链路，后续具备扩展到更多输入入口的能力。
+比赛版本采用 Electron 桌面端应用，后续具备扩展到 Web 版、浏览器插件等输入入口的能力。
 
 ## 技术栈
-React 18 | Vite 5 | TypeScript 5 | Web Speech API | CSS Variables | localStorage
+Electron | React 18 | Vite 5 | TypeScript 5 | Web Speech API | CSS Variables | localStorage
 
 ## 运行命令
 - 安装：`npm install`
