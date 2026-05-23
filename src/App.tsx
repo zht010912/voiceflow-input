@@ -1,8 +1,23 @@
+import { useEffect } from 'react';
 import Header from '@/components/Header';
-import { useAppState } from '@/context/AppContext';
+import VoiceRecorder from '@/components/VoiceRecorder';
+import LanguageSelector from '@/components/LanguageSelector';
+import TranscriptPanel from '@/components/TranscriptPanel';
+import ActionBar from '@/components/ActionBar';
+import { useAppState, useAppDispatch } from '@/context/AppContext';
 
 function StatusBanner() {
   const { statusMessage } = useAppState();
+  const dispatch = useAppDispatch();
+
+  useEffect(() => {
+    if (statusMessage) {
+      const timer = setTimeout(() => {
+        dispatch({ type: 'CLEAR_STATUS_MESSAGE' });
+      }, 2000);
+      return () => clearTimeout(timer);
+    }
+  }, [statusMessage, dispatch]);
 
   if (!statusMessage) return null;
 
@@ -18,10 +33,10 @@ export default function App() {
     <div className="app">
       <Header />
       <main className="main-content">
-        <div className="placeholder-section">
-          <p className="placeholder-text">语音输入功能即将上线</p>
-          <p className="placeholder-hint">请在支持 SpeechRecognition 的浏览器（Chrome / Edge）中体验完整功能</p>
-        </div>
+        <VoiceRecorder />
+        <LanguageSelector />
+        <TranscriptPanel />
+        <ActionBar />
       </main>
       <StatusBanner />
     </div>
