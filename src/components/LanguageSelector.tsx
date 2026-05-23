@@ -43,7 +43,7 @@ export default function LanguageSelector() {
             role="radio"
             aria-checked={language === opt.value}
             onClick={() => handleChange(opt.value)}
-            disabled={isRecording}
+            aria-disabled={isRecording}
             title={isRecording ? '请停止录音后再切换语言' : opt.hint}
             type="button"
           >
