@@ -36,13 +36,28 @@
 ## Day 2
 
 ### 已完成
--
+- P0 初始阶段通过连续 commit 完成项目骨架和核心语音输入链路
+- 四层测试体系搭建完成：
+  - L1 静态检查：tsc + vite build 零错误
+  - L2 单元测试：Vitest 26 个用例覆盖所有 Reducer action
+  - L3 E2E 测试：Playwright + Mock SpeechRecognition 12 个用例覆盖完整交互流程
+  - L4 人工验收：清单已就绪（30+ 测试项）
+- Mock SpeechRecognition 自包含重构：修复 helper 内联、onend 触发、数字索引缺失问题
+- LanguageSelector 交互修复：HTML disabled → aria-disabled，录音中点击可显示友好提示
+- Git 协作流程规范化：
+  - main → 稳定分支
+  - dev → 日常集成分支
+  - feature/* → 新功能开发分支，通过 PR 合并到 dev
+- 新增 `.github/pull_request_template.md` PR 模板
 
 ### 问题与调整
--
+- E2E 测试初期 Mock 因 .toString() 丢失外部 helper 函数 → 重构为全部内联
+- Mock stop() 未触发 onend 导致状态残留 → stop/abort 中增加 onend 回调
+- LanguageSelector HTML disabled 导致点击事件无法触发 statusMessage → 改用 aria-disabled
 
 ### 下一步
--
+- 执行 L4 人工验收（按 tests/manual/p0-manual-test-checklist.md）
+- P0 四层全部通过后进入 P1 开发（智能标点、口语整理、热词修正、效率统计）
 
 ## Day 3
 
