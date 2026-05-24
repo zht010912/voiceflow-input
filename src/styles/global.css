@@ -417,3 +417,156 @@ body {
   font-size: 0.8rem;
   color: var(--color-success);
 }
+
+/* === LLM Settings === */
+
+.llm-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  user-select: none;
+}
+
+.llm-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+}
+
+.llm-summary-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.llm-summary-text {
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+}
+
+.llm-expand-arrow {
+  font-size: 0.7rem;
+  color: var(--color-text-muted);
+  transition: transform 0.2s;
+}
+
+.llm-expand-arrow.expanded {
+  transform: rotate(180deg);
+}
+
+.llm-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--color-text-secondary);
+}
+
+/* Toggle switch */
+.llm-toggle {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 22px;
+  cursor: pointer;
+}
+
+.llm-toggle input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.llm-toggle-slider {
+  position: absolute;
+  inset: 0;
+  background: #d1d5db;
+  border-radius: 22px;
+  transition: background 0.2s;
+}
+
+.llm-toggle-slider::before {
+  content: '';
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  left: 3px;
+  top: 3px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform 0.2s;
+}
+
+.llm-toggle input:checked + .llm-toggle-slider {
+  background: var(--color-primary);
+}
+
+.llm-toggle input:checked + .llm-toggle-slider::before {
+  transform: translateX(18px);
+}
+
+.llm-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.llm-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.llm-field-label {
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+}
+
+.llm-key-status {
+  font-size: 0.8rem;
+  color: var(--color-success);
+}
+
+.llm-select,
+.llm-input {
+  font-family: inherit;
+  font-size: 0.9rem;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  color: var(--color-text);
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.llm-select:focus,
+.llm-input:focus {
+  border-color: var(--color-primary);
+}
+
+.llm-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.llm-save-btn {
+  padding: 6px 16px;
+  font-size: 0.85rem;
+}
+
+.llm-env-btn {
+  padding: 6px 14px;
+  font-size: 0.8rem;
+}
+
+.llm-saved {
+  font-size: 0.8rem;
+  color: var(--color-success);
+}
