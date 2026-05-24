@@ -62,10 +62,50 @@
 ## Day 3
 
 ### 已完成
--
+- Electron 桌面端迁移：
+  - 创建 electron/main.cjs（窗口管理 + IPC 服务）和 preload.cjs（contextBridge）
+  - package.json 新增 electron 入口和 electron:dev / electron:build 脚本
+- 离线 ASR 引擎选型与验证：
+  - 调研 fcitx5-vinput 参考项目，分析可行性
+  - V1 验证：sherpa-onnx + SenseVoice 在 Windows 上可用
+  - 集成 sherpa-onnx SenseVoice 模型（155MB），支持中/英/日/韩/粤 5 语言
+- sherpa-onnx ASR 集成：
+  - main.cjs 加载 SenseVoice 模型，提供 transcribe-audio IPC handler
+  - preload.cjs 暴露 transcribeAudio / getASRStatus IPC 接口
+  - useSpeechRecognition.ts 重写 Electron 模式：getUserMedia + MediaRecorder → IPC 送 ASR
+  - Web 模式保留 Web Speech API 作为 fallback
+- 模型下载脚本：scripts/download-model.cjs（支持 curl + tar）
+- .gitignore 更新：排除 vendor/（模型文件）、release/（electron-builder 输出）
+- vite.config.ts 调整：open: false（避免 Electron 开发时弹出浏览器）
+- Git 工作流：2 次 commit + push + PR #2 → merge 到 dev
+- R1 复盘：识别模式从 push-to-talk → VAD 实时分句的必要性讨论
+- 方案 B 确认：VAD 静音检测自动切句 + SenseVoice 逐句识别
+
+### VAD 分句识别实现
+- 技术路线探索：
+  - v1: sherpa-onnx WASM VAD → 失败（WASM 无法加载 Silero VAD 模型文件）
+  - v2: @ricky0123/vad-web → 失败（onnxruntime-web 与 Vite/Electron WASM 兼容性问题）
+  - v3: 纯 JS RMS 能量检测 VAD → 成功
+- RMS VAD 实现：
+  - AudioContext 16000Hz + ScriptProcessorNode 实时音频采集
+  - RMS 能量计算：sqrt(mean(sample^2))
+  - 静音检测：连续 25 帧（~800ms）低于阈值 → 自动切句
+  - 逐句送 sherpa-onnx SenseVoice ASR，结果追加到 transcript
+  - 自适应噪声阈值：录音前 500ms 采集环境噪声，动态计算 speechThreshold
+- IPC 接口简化：
+  - 移除高频 session 流模式（startSession/sendAudioChunk/stopSession/onSegment）
+  - 保留简洁 RPC：transcribeAudio（语音段 → 文本）
+- Git 工作流：commit + push + PR #3 → merge 到 main
 
 ### 问题与调整
--
+- Web Speech API 在 Electron 中不可用（service-not-allowed）→ 替换为 sherpa-onnx 离线引擎
+- Windows 原生音频库编译失败（naudiodon2 缺 VS、node-record-lpcm16 缺 SoX）→ 改用 getUserMedia
+- package.json "type": "module" 导致 .js 文件被按 ES module 解析 → 改为 .cjs
+- sherpa-onnx WASM VAD 无法加载模型文件（silero-vad-model Init 错误）→ 切换为纯 JS VAD
+- @ricky0123/vad-web 的 onnxruntime-web WASM 在 Vite/Electron 下不兼容 → 移除依赖
+- RMS 固定阈值不适应不同环境噪声 → 改为自适应校准
+- GitHub HTTPS 连接时断时续，部分 push 需多次重试
 
 ### 下一步
--
+- VAD 逐句识别的精确度优化（频域加权、迟滞阈值、ASR 并行化）
+- P1 功能开发：智能标点规则引擎、口语整理、热词修正、效率统计

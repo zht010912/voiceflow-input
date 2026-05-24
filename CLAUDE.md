@@ -25,7 +25,7 @@ Electron | React 18 | Vite 5 | TypeScript 5 | sherpa-onnx (离线 ASR) | CSS Var
   - 主进程（main.cjs）：sherpa-onnx SenseVoice 模型加载 + ASR 推理 + IPC 服务
   - 渲染进程（React）：getUserMedia 音频采集 + UI 交互
   - 通信：IPC（ipcMain.handle / ipcRenderer.invoke），音频数据以 ArrayBuffer 传输
-- 识别模式：push-to-talk（点击开始录音 → 点击停止 → 离线识别 → 返回完整文本）
+- 识别模式：VAD 实时分句（点击开始录音 → 说话中 VAD 自动检测停顿切句 → 逐句离线识别上屏 → 点击停止结束）
 - SenseVoice 模型自动检测语言，无需手动切换（zh/en/ja/ko/yue）
 
 ## 目录结构
