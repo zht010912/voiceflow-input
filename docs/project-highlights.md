@@ -90,7 +90,23 @@ Web Speech API 在 Electron 中不可用（service-not-allowed），需要替换
 - 无后端服务器、无数据库、无 API Key 即可完整运行
 - LLM 智能整理仅作为可选增强功能，不阻塞核心体验
 
-### 2.5 零第三方 UI 依赖
+### 2.5 全局热键上屏
+
+- F9 全局热键控制录音起止，在任意应用中按下即可开始语音输入
+- 识别文字通过剪贴板 + Ctrl+V 自动注入当前活跃应用的光标位置，零新依赖
+- 录音时任务栏图标叠加红点指示（nativeImage 动态生成 + setOverlayIcon）
+- 热键可在设置中手动调整（F1-F12 / Ctrl+Letter / Alt+Letter），支持按键捕获
+- 录音按钮和热键双通道触发，统一的状态管理确保上下文正确清理
+
+### 2.6 VAD 识别精度优化
+
+- 前导语音缓冲（128ms）：消除句首辅音和轻声丢失
+- 迟滞双阈值：开始阈值高（3x 噪声）防误触，结束阈值低（1.8x 噪声）防句尾截断
+- 浏览器噪声抑制（noiseSuppression + echoCancellation + autoGainControl）
+- 尾帧裁剪优化（800ms → 256ms），保留句尾弱音
+- 校准期智能跳帧：高能量疑似语音帧不参与噪声计算
+
+### 2.7 零第三方 UI 依赖
 - 不使用 UI 组件库（MUI/Ant Design）、状态管理库（Redux/Zustand）、路由库（React Router）、Toast 库
 - 全部使用 Web 标准 API + CSS Variables + React Context
 - 打包体积小，加载速度快

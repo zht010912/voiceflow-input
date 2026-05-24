@@ -109,3 +109,32 @@
 ### 下一步
 - VAD 逐句识别的精确度优化（频域加权、迟滞阈值、ASR 并行化）
 - P1 功能开发：智能标点规则引擎、口语整理、热词修正、效率统计
+
+## Day 4
+
+### 已完成
+- 文档全面更新：product-plan、project-highlights、development-log、compliance、README、CLAUDE.md 同步至当前技术栈
+- F9 全局热键上屏功能：
+  - Electron globalShortcut API 注册 F9 全局热键，默认 F9，可在设置中手动修改
+  - 主进程剪贴板 + PowerShell Ctrl+V 实现文字注入到当前活跃应用（零新依赖）
+  - 剪贴板保存/恢复机制，避免覆盖用户原有内容
+  - 录音时任务栏图标叠加红点指示（nativeImage 动态生成 16x16 红点 + setOverlayIcon）
+  - 录音按钮和热键双通道触发，通过 useEffect 统一上下文清理逻辑
+- HotkeySettings 组件：显示当前热键 + 修改按钮 + 按键捕获（支持 F1-F12 / Ctrl+Letter / Alt+Letter）
+- VAD 识别精度优化（6 项修复）：
+  - 前导语音缓冲区（4 帧 / 128ms）：检测到语音时前置插入，消除句首辅音/轻声丢失
+  - 噪声抑制：getUserMedia 启用 noiseSuppression + echoCancellation + autoGainControl
+  - 迟滞双阈值：开始阈值 3x 噪声（防误触），结束阈值 1.8x 噪声（防句尾截断）
+  - 尾帧裁剪优化：从去除尾部 800ms 缩减到 256ms，保留句尾弱音
+  - 校准跳帧：校准期间高能量帧（疑似语音）跳过，不参与噪声计算
+  - 最小语音段提高：256ms → 512ms，减少短噪音误识别
+- Git 工作流：2 次 commit + push → PR #4
+
+### 问题与调整
+- globalShortcut 热键回调中引用 startElectron/stopElectron → useEffect 位置需在两者定义之后
+- 热键启动时 VoiceRecorder 的 prevFinalRef 未重置导致文本追加错位 → useEffect 监听 isListening 翻转统一清理
+- PowerShell SendKeys 在管理员窗口可能失效 → 记录为已知限制，后续可升级 koffi + Win32 SendInput
+
+### 下一步
+- 人工验收 VAD 优化效果（轻声开头、噪声环境、长句识别）
+- 进入 P1 开发：智能标点规则引擎、口语整理
