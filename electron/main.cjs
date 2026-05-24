@@ -40,11 +40,17 @@ let mainWindow = null;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 900,
-    height: 680,
-    minWidth: 600,
-    minHeight: 400,
-    title: 'VoiceFlow｜智能语音输入助手',
+    width: 760,
+    height: 172,
+    minWidth: 360,
+    minHeight: 140,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    autoHideMenuBar: true,
+    resizable: false,
+    skipTaskbar: false,
+    title: 'VoiceFlow',
     icon: path.join(__dirname, '../public/icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -169,6 +175,13 @@ ipcMain.handle('set-hotkey', async (_event, hotkey) => {
 
 ipcMain.handle('get-hotkey', async () => {
   return currentHotkey;
+});
+
+// ── IPC: Window size ──────────────────────────────────────────────────
+ipcMain.handle('set-window-size', async (_event, width, height) => {
+  if (mainWindow) {
+    mainWindow.setSize(width, height);
+  }
 });
 
 // ── IPC: Env config ────────────────────────────────────────────────────

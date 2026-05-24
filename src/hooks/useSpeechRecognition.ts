@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { applyStaticCorrection, applyLLMCorrection, getLLMConfig } from '../services/textCorrection';
 import { applyPunctuation } from '../services/punctuation';
 import { normalizeText } from '../services/textNormalizer';
+import type { LanguageMode } from '../types';
 
 interface SpeechRecognitionState {
   finalTranscript: string;
@@ -12,7 +13,7 @@ interface SpeechRecognitionState {
 }
 
 interface SpeechRecognitionActions {
-  startListening: () => void;
+  startListening: (lang?: LanguageMode) => void;
   stopListening: () => void;
 }
 
@@ -337,7 +338,7 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
 
   // ── Web Speech API mode ─────────────────────────────────────────────
 
-  const startWeb = useCallback(() => {
+  const startWeb = useCallback((lang: LanguageMode = 'zh-CN') => {
     if (!createRecognition()) {
       setIsSupported(false);
       return;
@@ -349,7 +350,7 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
     const recognition = createRecognition()!;
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.lang = 'zh-CN';
+    recognition.lang = lang === 'mixed' ? 'zh-CN' : lang;
 
     finalTextRef.current = '';
     shouldRestartRef.current = true;
@@ -408,11 +409,11 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
 
   // ── Public interface ────────────────────────────────────────────────
 
-  const startListening = useCallback(() => {
+  const startListening = useCallback((lang: LanguageMode = 'zh-CN') => {
     if (isElectron) {
       startElectron();
     } else {
-      startWeb();
+      startWeb(lang);
     }
   }, [isElectron, startElectron, startWeb]);
 
