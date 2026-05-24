@@ -20,6 +20,8 @@ export interface ElectronAPI {
   writeEnvConfig(key: string, value: string): Promise<void>;
   /** Resize the Electron window (frameless mode). */
   setWindowSize(width: number, height: number): Promise<void>;
+  /** Quit the application. */
+  quitApp(): Promise<void>;
 }
 
 declare global {
