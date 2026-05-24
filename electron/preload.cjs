@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getASRStatus: () => ipcRenderer.invoke('get-asr-status'),
 
   // Type text into active application
-  typeText: (text) => ipcRenderer.invoke('type-text', text),
+  typeText: (text, replaceLength = 0) => ipcRenderer.invoke('type-text', text, replaceLength),
 
   // F9 hotkey event (main → renderer push)
   onF9Pressed: (callback) => {
@@ -23,4 +23,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Hotkey config
   setHotkey: (hotkey) => ipcRenderer.invoke('set-hotkey', hotkey),
   getHotkey: () => ipcRenderer.invoke('get-hotkey'),
+
+  // Env config (read/write .env file for LLM API keys)
+  readEnvConfig: () => ipcRenderer.invoke('read-env-config'),
+  writeEnvConfig: (key, value) => ipcRenderer.invoke('write-env-config', key, value),
+  openEnvFile: () => ipcRenderer.invoke('open-env-file'),
 });

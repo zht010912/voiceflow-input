@@ -1,4 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { applyStaticCorrection, applyLLMCorrection, getLLMConfig } from '../services/textCorrection';
+import { applyPunctuation } from '../services/punctuation';
+import { normalizeText } from '../services/textNormalizer';
 
 interface SpeechRecognitionState {
   finalTranscript: string;
@@ -233,9 +236,31 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
               window.electronAPI!.transcribeAudio(SAMPLE_RATE, segment)
                 .then((text) => {
                   if (text) {
-                    finalTextRef.current += text;
+                    // Phase 1: static correction (sync, zero latency)
+                    const staticResult = applyStaticCorrection(text);
+                    const phase1Text = normalizeText(applyPunctuation(staticResult.corrected));
+
+                    finalTextRef.current += phase1Text;
                     setFinalTranscript(finalTextRef.current);
-                    window.electronAPI!.typeText(text);
+                    window.electronAPI!.typeText(phase1Text);
+
+                    // Phase 2: LLM correction (background, if configured)
+                    if (getLLMConfig() && staticResult.corrected === text) {
+                      applyLLMCorrection(text).then((llmResult) => {
+                        if (llmResult.changed) {
+                          const phase2Text = normalizeText(applyPunctuation(llmResult.corrected));
+                          if (phase2Text !== phase1Text) {
+                            window.electronAPI!.typeText(phase2Text, phase1Text.length);
+                            if (finalTextRef.current.endsWith(phase1Text)) {
+                              finalTextRef.current = finalTextRef.current.slice(0, -phase1Text.length) + phase2Text;
+                              setFinalTranscript(finalTextRef.current);
+                            }
+                          }
+                        }
+                      }).catch(() => {
+                        // LLM failed silently — phase 1 text already typed
+                      });
+                    }
                   }
                 })
                 .catch((err: any) => {
