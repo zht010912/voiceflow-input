@@ -4,6 +4,7 @@ import type { AppState, AppAction } from '@/types';
 export const initialState: AppState = {
   transcript: '',
   interimTranscript: '',
+  language: 'zh-CN',
   isRecording: false,
   isSupported: true,
   error: null,
@@ -18,6 +19,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return { ...state, transcript: state.transcript + action.payload };
     case 'SET_INTERIM_TRANSCRIPT':
       return { ...state, interimTranscript: action.payload };
+    case 'SET_LANGUAGE':
+      return { ...state, language: action.payload };
     case 'SET_IS_RECORDING':
       return { ...state, isRecording: action.payload };
     case 'SET_IS_SUPPORTED':

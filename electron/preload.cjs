@@ -27,4 +27,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Env config (read/write .env file for LLM API keys)
   readEnvConfig: () => ipcRenderer.invoke('read-env-config'),
   writeEnvConfig: (key, value) => ipcRenderer.invoke('write-env-config', key, value),
+
+  // Window size control (for frameless dynamic resize)
+  setWindowSize: (width, height) => ipcRenderer.invoke('set-window-size', width, height),
 });
