@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import Header from '@/components/Header';
 import VoiceRecorder from '@/components/VoiceRecorder';
-import LanguageSelector from '@/components/LanguageSelector';
 import TranscriptPanel from '@/components/TranscriptPanel';
 import ActionBar from '@/components/ActionBar';
 import HotkeySettings from '@/components/HotkeySettings';
@@ -36,7 +35,6 @@ export default function App() {
       <Header />
       <main className="main-content">
         <VoiceRecorder />
-        <LanguageSelector />
         <TranscriptPanel />
         <ActionBar />
         <HotkeySettings />

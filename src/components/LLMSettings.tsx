@@ -275,14 +275,6 @@ export default function LLMSettings() {
               保存设置
             </button>
             {saved && <span className="llm-saved">已保存</span>}
-            {isElectron && (
-              <button
-                className="btn btn-secondary llm-env-btn"
-                onClick={() => window.electronAPI!.openEnvFile()}
-              >
-                编辑 .env
-              </button>
-            )}
           </div>
         </div>
       )}
