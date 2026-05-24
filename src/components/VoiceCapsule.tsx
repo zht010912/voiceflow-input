@@ -201,10 +201,10 @@ export default function VoiceCapsule({ onToggleExpand }: Props) {
         {/* ── Center: title + timer ────────────────────────────────── */}
         <div
           className="voice-capsule__content"
-          onClick={capsuleState === 'result' || capsuleState === 'idle' ? onToggleExpand : undefined}
-          role={capsuleState === 'result' || capsuleState === 'idle' ? 'button' : undefined}
-          tabIndex={capsuleState === 'result' || capsuleState === 'idle' ? 0 : undefined}
-          aria-label={capsuleState === 'result' ? '展开查看全文' : capsuleState === 'idle' ? '展开面板' : undefined}
+          onClick={capsuleState === 'result' || capsuleState === 'idle' || capsuleState === 'recording' ? onToggleExpand : undefined}
+          role={capsuleState === 'result' || capsuleState === 'idle' || capsuleState === 'recording' ? 'button' : undefined}
+          tabIndex={capsuleState === 'result' || capsuleState === 'idle' || capsuleState === 'recording' ? 0 : undefined}
+          aria-label={capsuleState === 'result' ? '展开查看全文' : capsuleState === 'idle' ? '展开面板' : capsuleState === 'recording' ? '展开面板' : undefined}
         >
           <span className="voice-capsule__title">{title}</span>
           {showTime && <span className="voice-capsule__timer">{displayTime}</span>}
