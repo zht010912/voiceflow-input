@@ -11,14 +11,15 @@ describe('appReducer', () => {
     it('should have correct default values', () => {
       expect(initialState.transcript).toBe('');
       expect(initialState.interimTranscript).toBe('');
+      expect(initialState.language).toBe('zh-CN');
       expect(initialState.isRecording).toBe(false);
       expect(initialState.isSupported).toBe(true);
       expect(initialState.error).toBeNull();
       expect(initialState.statusMessage).toBeNull();
     });
 
-    it('should contain exactly 6 fields', () => {
-      expect(Object.keys(initialState)).toHaveLength(6);
+    it('should contain exactly 7 fields', () => {
+      expect(Object.keys(initialState)).toHaveLength(7);
     });
   });
 
@@ -45,6 +46,7 @@ describe('appReducer', () => {
         type: 'SET_TRANSCRIPT',
         payload: 'text',
       });
+      expect(state.language).toBe('zh-CN');
       expect(state.isRecording).toBe(false);
     });
   });
@@ -94,6 +96,19 @@ describe('appReducer', () => {
       });
       expect(state.interimTranscript).toBe('new interim');
     });
+  });
+
+  describe('SET_LANGUAGE', () => {
+    it.each(['zh-CN', 'en-US', 'mixed'] as const)(
+      'should set language to %s',
+      (lang) => {
+        const state = dispatch(initialState, {
+          type: 'SET_LANGUAGE',
+          payload: lang,
+        });
+        expect(state.language).toBe(lang);
+      },
+    );
   });
 
   describe('SET_IS_RECORDING', () => {
@@ -178,9 +193,11 @@ describe('appReducer', () => {
       const prev = {
         ...initialState,
         transcript: 'text',
+        language: 'en-US',
         isRecording: true,
       };
       const state = dispatch(prev, { type: 'CLEAR_TRANSCRIPT' });
+      expect(state.language).toBe('en-US');
       expect(state.isRecording).toBe(true);
     });
   });
@@ -190,6 +207,7 @@ describe('appReducer', () => {
       const dirty: AppState = {
         transcript: 'lots of text',
         interimTranscript: 'partial',
+        language: 'mixed',
         isRecording: true,
         isSupported: false,
         error: 'some error',

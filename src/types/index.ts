@@ -18,6 +18,8 @@ export interface ElectronAPI {
   readEnvConfig(): Promise<Record<string, string>>;
   /** Write a single key-value pair back to .env file. */
   writeEnvConfig(key: string, value: string): Promise<void>;
+  /** Resize the Electron window (frameless mode). */
+  setWindowSize(width: number, height: number): Promise<void>;
 }
 
 declare global {
@@ -26,12 +28,17 @@ declare global {
   }
 }
 
+/** 语言模式 */
+export type LanguageMode = 'zh-CN' | 'en-US' | 'mixed';
+
 /** 全局应用状态 */
 export interface AppState {
   /** 已确认的完整转录文本 */
   transcript: string;
   /** 当前临时识别文本（interim result） */
   interimTranscript: string;
+  /** 当前语言模式 */
+  language: LanguageMode;
   /** 是否正在录音 */
   isRecording: boolean;
   /** 浏览器是否支持语音识别 */
@@ -47,6 +54,7 @@ export type AppAction =
   | { type: 'SET_TRANSCRIPT'; payload: string }
   | { type: 'APPEND_TRANSCRIPT'; payload: string }
   | { type: 'SET_INTERIM_TRANSCRIPT'; payload: string }
+  | { type: 'SET_LANGUAGE'; payload: LanguageMode }
   | { type: 'SET_IS_RECORDING'; payload: boolean }
   | { type: 'SET_IS_SUPPORTED'; payload: boolean }
   | { type: 'SET_ERROR'; payload: string | null }

@@ -1,11 +1,11 @@
-import { useEffect } from 'react';
-import Header from '@/components/Header';
-import VoiceRecorder from '@/components/VoiceRecorder';
-import TranscriptPanel from '@/components/TranscriptPanel';
-import ActionBar from '@/components/ActionBar';
-import HotkeySettings from '@/components/HotkeySettings';
-import LLMSettings from '@/components/LLMSettings';
+import { useState, useEffect, useCallback } from 'react';
+import VoiceCapsule from '@/components/VoiceCapsule';
+import ExpandedPanel from '@/components/ExpandedPanel';
 import { useAppState, useAppDispatch } from '@/context/AppContext';
+
+const CAPSULE_HEIGHT = 172;
+const EXPANDED_HEIGHT = 560;
+const WINDOW_WIDTH = 760;
 
 function StatusBanner() {
   const { statusMessage } = useAppState();
@@ -30,16 +30,41 @@ function StatusBanner() {
 }
 
 export default function App() {
+  const [expanded, setExpanded] = useState(false);
+  const [settingsVisible, setSettingsVisible] = useState(false);
+  const { isRecording } = useAppState();
+  const isElectron = typeof window !== 'undefined' && !!window.electronAPI;
+
+  useEffect(() => {
+    if (isRecording) setExpanded(false);
+  }, [isRecording]);
+
+  // ── IPC window resize ────────────────────────────────────────────────
+  useEffect(() => {
+    if (!isElectron) return;
+    const h = expanded ? EXPANDED_HEIGHT : CAPSULE_HEIGHT;
+    window.electronAPI!.setWindowSize(WINDOW_WIDTH, h);
+  }, [expanded, isElectron]);
+
+  const handleToggleExpand = useCallback(() => {
+    setExpanded((v) => !v);
+    if (expanded) setSettingsVisible(false);
+  }, [expanded]);
+
+  const handleToggleSettings = useCallback(() => {
+    setSettingsVisible((v) => !v);
+  }, []);
+
   return (
     <div className="app">
-      <Header />
-      <main className="main-content">
-        <VoiceRecorder />
-        <TranscriptPanel />
-        <ActionBar />
-        <HotkeySettings />
-        <LLMSettings />
-      </main>
+      <div className="capsule-stage">
+        <VoiceCapsule onToggleExpand={handleToggleExpand} />
+        <ExpandedPanel
+          visible={expanded}
+          settingsVisible={settingsVisible}
+          onToggleSettings={handleToggleSettings}
+        />
+      </div>
       <StatusBanner />
     </div>
   );
