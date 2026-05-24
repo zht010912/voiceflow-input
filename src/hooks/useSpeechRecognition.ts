@@ -1,4 +1,8 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { applyStaticCorrection, applyLLMCorrection, getLLMConfig } from '../services/textCorrection';
+import { applyPunctuation } from '../services/punctuation';
+import { normalizeText } from '../services/textNormalizer';
+import type { LanguageMode } from '../types';
 
 interface SpeechRecognitionState {
   finalTranscript: string;
@@ -9,7 +13,7 @@ interface SpeechRecognitionState {
 }
 
 interface SpeechRecognitionActions {
-  startListening: (lang: string) => void;
+  startListening: (lang?: LanguageMode) => void;
   stopListening: () => void;
 }
 
@@ -17,9 +21,15 @@ interface SpeechRecognitionActions {
 
 const SAMPLE_RATE = 16000;
 const FRAME_SIZE = 512;
-const SPEECH_THRESHOLD = 0.02;
-const SILENCE_CUT_FRAMES = 25;
-const MIN_SPEECH_FRAMES = 8;
+const MIN_SPEECH_THRESHOLD = 0.010;
+const SPEECH_START_RATIO = 4.0;
+const SPEECH_END_RATIO = 1.8;
+const CALIBRATION_FRAMES = 30;
+const SILENCE_CUT_FRAMES = 16;
+const TAIL_TRIM_FRAMES = 4;
+const MIN_SPEECH_FRAMES = 10;
+const PRE_SPEECH_BUFFER = 4;
+const SPEECH_ONSET_FRAMES = 3;
 
 // ── Web Speech API helpers ────────────────────────────────────────────
 
@@ -73,6 +83,11 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
   const [error, setError] = useState<string | null>(null);
 
   const isElectron = typeof window !== 'undefined' && !!window.electronAPI;
+  const isListeningRef = useRef(false);
+
+  useEffect(() => {
+    isListeningRef.current = isListening;
+  }, [isListening]);
 
   useEffect(() => {
     if (isElectron) {
@@ -89,7 +104,13 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
     abortRef.current = false;
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          noiseSuppression: true,
+          echoCancellation: true,
+          autoGainControl: true,
+        },
+      });
       if (abortRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
@@ -103,9 +124,17 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
       const source = audioCtx.createMediaStreamSource(stream);
       const processor = audioCtx.createScriptProcessor(FRAME_SIZE, 1, 1);
 
+      const noiseSamples: number[] = [];
+      let noiseFloor = 0;
+      let startThreshold = MIN_SPEECH_THRESHOLD;
+      let endThreshold = MIN_SPEECH_THRESHOLD * 0.6;
+      let calibrated = false;
       const segmentChunks: Float32Array[] = [];
+      const preSpeechBuffer: Float32Array[] = [];
+      const onsetBuffer: Float32Array[] = [];
       let silenceCounter = 0;
       let speechFrames = 0;
+      let onsetCounter = 0;
       let isSpeaking = false;
       let pendingCount = 0;
 
@@ -116,52 +145,137 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
         const frame = new Float32Array(input);
         const rms = computeRMS(frame);
 
-        if (rms > SPEECH_THRESHOLD) {
-          if (!isSpeaking) {
-            isSpeaking = true;
-            segmentChunks.length = 0;
-            speechFrames = 0;
-            silenceCounter = 0;
-            setInterimTranscript('...');
-          }
-          silenceCounter = 0;
-          speechFrames++;
-          segmentChunks.push(frame);
-        } else if (isSpeaking) {
-          silenceCounter++;
-          segmentChunks.push(frame);
+        // Pre-speech ring buffer (always maintained)
+        preSpeechBuffer.push(frame);
+        if (preSpeechBuffer.length > PRE_SPEECH_BUFFER) preSpeechBuffer.shift();
 
-          if (silenceCounter >= SILENCE_CUT_FRAMES && speechFrames >= MIN_SPEECH_FRAMES) {
-            isSpeaking = false;
-
-            const speechChunks = segmentChunks.slice(0, -silenceCounter);
-            const totalLen = speechChunks.reduce((s, c) => s + c.length, 0);
-            const segment = new Float32Array(totalLen);
-            let offset = 0;
-            for (const c of speechChunks) {
-              segment.set(c, offset);
-              offset += c.length;
+        // ── Calibration phase ──────────────────────────────────────────
+        if (!calibrated) {
+          noiseSamples.push(rms);
+          // Skip frames with abnormally high energy (likely speech during calibration)
+          if (noiseSamples.length >= 4) {
+            const noiseAvg = noiseSamples.reduce((a, b) => a + b, 0) / noiseSamples.length;
+            if (rms > noiseAvg * 5) {
+              noiseSamples.pop();
+              return;
             }
+          }
+          if (noiseSamples.length >= CALIBRATION_FRAMES) {
+            noiseFloor = noiseSamples.reduce((a, b) => a + b, 0) / noiseSamples.length;
+            startThreshold = Math.max(noiseFloor * SPEECH_START_RATIO, MIN_SPEECH_THRESHOLD);
+            endThreshold = Math.max(noiseFloor * SPEECH_END_RATIO, MIN_SPEECH_THRESHOLD * 0.6);
+            calibrated = true;
+          }
+          return;
+        }
 
-            pendingCount++;
-            window.electronAPI!.transcribeAudio(SAMPLE_RATE, segment)
-              .then((text) => {
-                if (text) {
-                  finalTextRef.current += text;
-                  setFinalTranscript(finalTextRef.current);
-                }
-              })
-              .catch((err: any) => {
-                setError(err.message || '识别失败');
-              })
-              .finally(() => {
-                pendingCount--;
-                if (pendingCount === 0) setInterimTranscript('');
-              });
+        // ── Adaptive noise baseline (EMA, updates only when silent) ────
+        if (!isSpeaking && onsetCounter === 0) {
+          noiseFloor = noiseFloor * 0.95 + rms * 0.05;
+          startThreshold = Math.max(noiseFloor * SPEECH_START_RATIO, MIN_SPEECH_THRESHOLD);
+          endThreshold = Math.max(noiseFloor * SPEECH_END_RATIO, MIN_SPEECH_THRESHOLD * 0.6);
+        }
 
-            segmentChunks.length = 0;
+        // ── Speech onset detection with debounce ────────────────────────
+        if (rms > startThreshold) {
+          if (!isSpeaking) {
+            onsetCounter++;
+            onsetBuffer.push(frame);
+            if (onsetBuffer.length > SPEECH_ONSET_FRAMES) onsetBuffer.shift();
+
+            if (onsetCounter >= SPEECH_ONSET_FRAMES) {
+              // Confirmed speech onset
+              isSpeaking = true;
+              segmentChunks.length = 0;
+              // preSpeechBuffer tail overlaps with onsetBuffer — exclude to avoid duplication
+              const preOnsetFrames = preSpeechBuffer.slice(0, -onsetBuffer.length);
+              if (preOnsetFrames.length > 0) segmentChunks.push(...preOnsetFrames);
+              segmentChunks.push(...onsetBuffer);
+              speechFrames = preOnsetFrames.length + onsetBuffer.length;
+              silenceCounter = 0;
+              onsetCounter = 0;
+              onsetBuffer.length = 0;
+              setInterimTranscript('...');
+            }
+          } else {
             silenceCounter = 0;
-            speechFrames = 0;
+            speechFrames++;
+            segmentChunks.push(frame);
+          }
+        } else {
+          // Below threshold
+          if (!isSpeaking && onsetCounter > 0) {
+            // Onset check failed — reset, discard noise pulse
+            onsetCounter = 0;
+            onsetBuffer.length = 0;
+          }
+
+          if (isSpeaking) {
+            silenceCounter++;
+            segmentChunks.push(frame);
+
+            if (silenceCounter >= SILENCE_CUT_FRAMES && rms < endThreshold && speechFrames >= MIN_SPEECH_FRAMES) {
+              isSpeaking = false;
+
+              const trimFrames = Math.min(silenceCounter, TAIL_TRIM_FRAMES);
+              const speechChunks = segmentChunks.slice(0, -trimFrames);
+              const totalLen = speechChunks.reduce((s, c) => s + c.length, 0);
+              if (totalLen === 0) {
+                segmentChunks.length = 0;
+                silenceCounter = 0;
+                speechFrames = 0;
+                return;
+              }
+              const segment = new Float32Array(totalLen);
+              let offset = 0;
+              for (const c of speechChunks) {
+                segment.set(c, offset);
+                offset += c.length;
+              }
+
+              pendingCount++;
+              window.electronAPI!.transcribeAudio(SAMPLE_RATE, segment)
+                .then((text) => {
+                  if (text) {
+                    // Phase 1: static correction (sync, zero latency)
+                    const staticResult = applyStaticCorrection(text);
+                    const phase1Text = normalizeText(applyPunctuation(staticResult.corrected));
+
+                    finalTextRef.current += phase1Text;
+                    setFinalTranscript(finalTextRef.current);
+                    window.electronAPI!.typeText(phase1Text);
+
+                    // Phase 2: LLM correction (background, if configured)
+                    if (getLLMConfig() && staticResult.corrected === text) {
+                      applyLLMCorrection(text).then((llmResult) => {
+                        if (llmResult.changed) {
+                          const phase2Text = normalizeText(applyPunctuation(llmResult.corrected));
+                          if (phase2Text !== phase1Text) {
+                            window.electronAPI!.typeText(phase2Text, phase1Text.length);
+                            if (finalTextRef.current.endsWith(phase1Text)) {
+                              finalTextRef.current = finalTextRef.current.slice(0, -phase1Text.length) + phase2Text;
+                              setFinalTranscript(finalTextRef.current);
+                            }
+                          }
+                        }
+                      }).catch(() => {
+                        // LLM failed silently — phase 1 text already typed
+                      });
+                    }
+                  }
+                })
+                .catch((err: any) => {
+                  setError(err.message || '识别失败');
+                })
+                .finally(() => {
+                  pendingCount--;
+                  if (pendingCount === 0) setInterimTranscript('');
+                });
+
+              segmentChunks.length = 0;
+              silenceCounter = 0;
+              speechFrames = 0;
+            }
           }
         }
       };
@@ -201,9 +315,30 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
     setIsListening(false);
   }, []);
 
+  // ── F9 hotkey listener ─────────────────────────────────────────────
+  useEffect(() => {
+    if (!isElectron) return;
+
+    const unsub = window.electronAPI!.onF9Pressed(() => {
+      if (isListeningRef.current) {
+        stopElectron();
+      } else {
+        startElectron();
+      }
+    });
+
+    return unsub;
+  }, [isElectron, startElectron, stopElectron]);
+
+  // ── Notify main of recording state (overlay icon) ───────────────────
+  useEffect(() => {
+    if (!isElectron) return;
+    window.electronAPI!.notifyRecordingState(isListening);
+  }, [isListening, isElectron]);
+
   // ── Web Speech API mode ─────────────────────────────────────────────
 
-  const startWeb = useCallback((lang: string) => {
+  const startWeb = useCallback((lang: LanguageMode = 'zh-CN') => {
     if (!createRecognition()) {
       setIsSupported(false);
       return;
@@ -215,7 +350,7 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
     const recognition = createRecognition()!;
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.lang = lang;
+    recognition.lang = lang === 'mixed' ? 'zh-CN' : lang;
 
     finalTextRef.current = '';
     shouldRestartRef.current = true;
@@ -274,7 +409,7 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
 
   // ── Public interface ────────────────────────────────────────────────
 
-  const startListening = useCallback((lang: string) => {
+  const startListening = useCallback((lang: LanguageMode = 'zh-CN') => {
     if (isElectron) {
       startElectron();
     } else {

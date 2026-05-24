@@ -4,6 +4,28 @@ export interface ElectronAPI {
   transcribeAudio(sampleRate: number, samples: Float32Array): Promise<string>;
   /** Check if ASR engine is ready */
   getASRStatus(): Promise<{ ready: boolean }>;
+  /** Type text into the currently active application (clipboard + Ctrl+V). Pass replaceLength to delete N chars before pasting (for LLM two-phase replacement). */
+  typeText(text: string, replaceLength?: number): Promise<void>;
+  /** Listen for F9 global hotkey press. Returns unsubscribe function. */
+  onF9Pressed(callback: () => void): () => void;
+  /** Notify main process of recording state change (updates taskbar overlay icon) */
+  notifyRecordingState(isRecording: boolean): void;
+  /** Set global hotkey (e.g. 'F9', 'F8') */
+  setHotkey(hotkey: string): Promise<string>;
+  /** Get current global hotkey */
+  getHotkey(): Promise<string>;
+  /** Read LLM API keys from .env file. Returns Record<keyName, value>. */
+  readEnvConfig(): Promise<Record<string, string>>;
+  /** Write a single key-value pair back to .env file. */
+  writeEnvConfig(key: string, value: string): Promise<void>;
+  /** Resize the Electron window (frameless mode). */
+  setWindowSize(width: number, height: number): Promise<void>;
+  /** Quit the application. */
+  quitApp(): Promise<void>;
+  /** Export transcript as Markdown or TXT file (opens system save dialog). */
+  exportTranscript(payload: import('./index').ExportPayload): Promise<import('./index').ExportResult>;
+  /** Get export settings (lastExportDir, defaultExportFormat). */
+  getExportSettings(): Promise<{ lastExportDir?: string; defaultExportFormat?: string }>;
 }
 
 declare global {
@@ -15,8 +37,26 @@ declare global {
 /** 语言模式 */
 export type LanguageMode = 'zh-CN' | 'en-US' | 'mixed';
 
-/** 场景模式（P1 阶段启用，P0 仅类型预留） */
-export type AppMode = 'general' | 'note' | 'meeting' | 'interview';
+/** 导出格式 */
+export type ExportFormat = 'markdown' | 'txt';
+
+/** 导出请求 payload（renderer → main IPC） */
+export interface ExportPayload {
+  content: string;
+  format: ExportFormat;
+  language: LanguageMode;
+  duration: number;
+  wordCount: number;
+  createdAt: string;
+}
+
+/** 导出结果（main → renderer IPC 响应） */
+export interface ExportResult {
+  success: boolean;
+  canceled?: boolean;
+  filePath?: string;
+  error?: string;
+}
 
 /** 全局应用状态 */
 export interface AppState {
@@ -34,6 +74,8 @@ export interface AppState {
   error: string | null;
   /** 操作提示消息（2 秒自动消失） */
   statusMessage: string | null;
+  /** 最近一次录音时长（秒） */
+  duration: number;
 }
 
 /** 全局状态 Action */
@@ -47,6 +89,7 @@ export type AppAction =
   | { type: 'SET_ERROR'; payload: string | null }
   | { type: 'SET_STATUS_MESSAGE'; payload: string }
   | { type: 'CLEAR_STATUS_MESSAGE' }
+  | { type: 'SET_DURATION'; payload: number }
   | { type: 'CLEAR_TRANSCRIPT' }
   | { type: 'RESET' };
 
@@ -54,6 +97,5 @@ export type AppAction =
 export interface TranscriptSegment {
   id: string;
   text: string;
-  language: LanguageMode;
   timestamp: number;
 }
