@@ -13,6 +13,14 @@ interface SpeechRecognitionActions {
   stopListening: () => void;
 }
 
+// ── Constants ────────────────────────────────────────────────────────
+
+const SAMPLE_RATE = 16000;
+const FRAME_SIZE = 512;
+const SPEECH_THRESHOLD = 0.02;
+const SILENCE_CUT_FRAMES = 25;
+const MIN_SPEECH_FRAMES = 8;
+
 // ── Web Speech API helpers ────────────────────────────────────────────
 
 function getErrorMessage(errorType: string): string {
@@ -38,13 +46,24 @@ function createRecognition(): SpeechRecognition | null {
   return new Ctor();
 }
 
+// ── RMS energy-based VAD ──────────────────────────────────────────────
+
+function computeRMS(samples: Float32Array): number {
+  let sum = 0;
+  for (let i = 0; i < samples.length; i++) {
+    sum += samples[i] * samples[i];
+  }
+  return Math.sqrt(sum / samples.length);
+}
+
 // ── Hook ──────────────────────────────────────────────────────────────
 
 export default function useSpeechRecognition(): SpeechRecognitionState & SpeechRecognitionActions {
   const recognitionRef = useRef<SpeechRecognition | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const finalTextRef = useRef('');
   const shouldRestartRef = useRef(false);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
   const abortRef = useRef(false);
 
   const [finalTranscript, setFinalTranscript] = useState('');
@@ -64,7 +83,7 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
     }
   }, [isElectron]);
 
-  // ── Electron mode: getUserMedia + sherpa-onnx ──
+  // ── Electron mode: AudioContext + RMS VAD + sherpa-onnx ASR ─────────
 
   const startElectron = useCallback(async () => {
     abortRef.current = false;
@@ -76,70 +95,85 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
         return;
       }
 
-      mediaStreamRef.current = stream;
+      streamRef.current = stream;
 
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : 'audio/webm';
+      const audioCtx = new AudioContext({ sampleRate: SAMPLE_RATE });
+      audioCtxRef.current = audioCtx;
 
-      const chunks: Blob[] = [];
-      const recorder = new MediaRecorder(stream, { mimeType });
+      const source = audioCtx.createMediaStreamSource(stream);
+      const processor = audioCtx.createScriptProcessor(FRAME_SIZE, 1, 1);
 
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data);
-      };
+      const segmentChunks: Float32Array[] = [];
+      let silenceCounter = 0;
+      let speechFrames = 0;
+      let isSpeaking = false;
+      let pendingCount = 0;
 
-      recorder.onerror = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        mediaStreamRef.current = null;
-        setError('录音失败');
-        setIsListening(false);
-      };
+      processor.onaudioprocess = (e: AudioProcessingEvent) => {
+        if (abortRef.current) return;
 
-      recorder.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        mediaStreamRef.current = null;
+        const input = e.inputBuffer.getChannelData(0);
+        const frame = new Float32Array(input);
+        const rms = computeRMS(frame);
 
-        if (abortRef.current || chunks.length === 0) return;
-
-        try {
-          const blob = new Blob(chunks, { type: mimeType });
-          const arrayBuffer = await blob.arrayBuffer();
-          const audioCtx = new AudioContext();
-          const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-
-          const duration = audioBuffer.duration;
-          const offlineCtx = new OfflineAudioContext(
-            1,
-            Math.ceil(16000 * duration),
-            16000,
-          );
-          const source = offlineCtx.createBufferSource();
-          source.buffer = audioBuffer;
-          source.connect(offlineCtx.destination);
-          source.start();
-
-          const resampled = await offlineCtx.startRendering();
-          const samples = resampled.getChannelData(0);
-          await audioCtx.close();
-
-          const api = window.electronAPI;
-          if (api) {
-            const text = await api.transcribeAudio(16000, samples);
-            setFinalTranscript(text);
+        if (rms > SPEECH_THRESHOLD) {
+          if (!isSpeaking) {
+            isSpeaking = true;
+            segmentChunks.length = 0;
+            speechFrames = 0;
+            silenceCounter = 0;
+            setInterimTranscript('...');
           }
-        } catch (err: any) {
-          setError(err.message || '语音识别失败');
-        }
+          silenceCounter = 0;
+          speechFrames++;
+          segmentChunks.push(frame);
+        } else if (isSpeaking) {
+          silenceCounter++;
+          segmentChunks.push(frame);
 
-        setIsListening(false);
+          if (silenceCounter >= SILENCE_CUT_FRAMES && speechFrames >= MIN_SPEECH_FRAMES) {
+            isSpeaking = false;
+
+            const speechChunks = segmentChunks.slice(0, -silenceCounter);
+            const totalLen = speechChunks.reduce((s, c) => s + c.length, 0);
+            const segment = new Float32Array(totalLen);
+            let offset = 0;
+            for (const c of speechChunks) {
+              segment.set(c, offset);
+              offset += c.length;
+            }
+
+            pendingCount++;
+            window.electronAPI!.transcribeAudio(SAMPLE_RATE, segment)
+              .then((text) => {
+                if (text) {
+                  finalTextRef.current += text;
+                  setFinalTranscript(finalTextRef.current);
+                }
+              })
+              .catch((err: any) => {
+                setError(err.message || '识别失败');
+              })
+              .finally(() => {
+                pendingCount--;
+                if (pendingCount === 0) setInterimTranscript('');
+              });
+
+            segmentChunks.length = 0;
+            silenceCounter = 0;
+            speechFrames = 0;
+          }
+        }
       };
 
-      recorder.start();
+      source.connect(processor);
+      processor.connect(audioCtx.destination);
+
       setIsListening(true);
       setError(null);
       setFinalTranscript('');
       setInterimTranscript('');
+      finalTextRef.current = '';
     } catch (err: any) {
       if (err.name === 'NotAllowedError') {
         setError('麦克风权限被拒绝，请在系统设置中允许麦克风访问');
@@ -152,18 +186,22 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
   }, []);
 
   const stopElectron = useCallback(() => {
-    if (mediaStreamRef.current) {
-      // Stop MediaRecorder by stopping tracks — this triggers recorder.onstop
-      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
-      mediaStreamRef.current = null;
-    } else {
-      // Recorder hasn't started yet (permission dialog still open)
-      abortRef.current = true;
-      setIsListening(false);
+    abortRef.current = true;
+
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
     }
+
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close();
+      audioCtxRef.current = null;
+    }
+
+    setIsListening(false);
   }, []);
 
-  // ── Web Speech API mode ──
+  // ── Web Speech API mode ─────────────────────────────────────────────
 
   const startWeb = useCallback((lang: string) => {
     if (!createRecognition()) {
@@ -234,7 +272,7 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
     recognitionRef.current = null;
   }, []);
 
-  // ── Public interface ──
+  // ── Public interface ────────────────────────────────────────────────
 
   const startListening = useCallback((lang: string) => {
     if (isElectron) {
@@ -257,7 +295,8 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
       abortRef.current = true;
       shouldRestartRef.current = false;
       recognitionRef.current?.stop();
-      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      audioCtxRef.current?.close();
     };
   }, []);
 

@@ -1,8 +1,9 @@
 /** Electron IPC API 类型（由 preload.cjs 注入） */
 export interface ElectronAPI {
+  /** Send an audio segment (16000Hz Float32Array) to sherpa-onnx ASR for recognition */
   transcribeAudio(sampleRate: number, samples: Float32Array): Promise<string>;
+  /** Check if ASR engine is ready */
   getASRStatus(): Promise<{ ready: boolean }>;
-  onASRResult(callback: (text: string) => void): () => void;
 }
 
 declare global {
