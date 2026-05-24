@@ -2,12 +2,17 @@
   "name": "voiceflow-input",
   "private": true,
   "version": "0.1.0",
+  "main": "electron/main.cjs",
   "description": "VoiceFlow｜智能语音输入助手 — 面向多场景文本输入的智能语音输入法原型",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "setup": "node scripts/download-model.cjs",
+    "electron:dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
+    "electron:preview": "vite build && electron .",
+    "electron:build": "vite build && electron-builder",
     "typecheck": "tsc --noEmit",
     "test": "vitest",
     "test:run": "vitest run",
@@ -16,7 +21,8 @@
   },
   "dependencies": {
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "sherpa-onnx": "^1.13.2"
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0",
@@ -25,9 +31,39 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.2.1",
+    "cross-env": "^10.1.0",
+    "electron": "^42.2.0",
+    "electron-builder": "^26.8.1",
     "jsdom": "^29.1.1",
     "typescript": "^5.6.3",
     "vite": "^5.4.11",
-    "vitest": "^4.1.7"
+    "vitest": "^4.1.7",
+    "wait-on": "^9.0.10"
+  },
+  "build": {
+    "appId": "com.voiceflow.input",
+    "productName": "VoiceFlow",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "vendor/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "vendor/**"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
   }
 }

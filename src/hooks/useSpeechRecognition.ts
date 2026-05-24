@@ -13,6 +13,16 @@ interface SpeechRecognitionActions {
   stopListening: () => void;
 }
 
+// ── Constants ────────────────────────────────────────────────────────
+
+const SAMPLE_RATE = 16000;
+const FRAME_SIZE = 512;
+const SPEECH_THRESHOLD = 0.02;
+const SILENCE_CUT_FRAMES = 25;
+const MIN_SPEECH_FRAMES = 8;
+
+// ── Web Speech API helpers ────────────────────────────────────────────
+
 function getErrorMessage(errorType: string): string {
   switch (errorType) {
     case 'not-allowed':
@@ -36,10 +46,25 @@ function createRecognition(): SpeechRecognition | null {
   return new Ctor();
 }
 
+// ── RMS energy-based VAD ──────────────────────────────────────────────
+
+function computeRMS(samples: Float32Array): number {
+  let sum = 0;
+  for (let i = 0; i < samples.length; i++) {
+    sum += samples[i] * samples[i];
+  }
+  return Math.sqrt(sum / samples.length);
+}
+
+// ── Hook ──────────────────────────────────────────────────────────────
+
 export default function useSpeechRecognition(): SpeechRecognitionState & SpeechRecognitionActions {
   const recognitionRef = useRef<SpeechRecognition | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const finalTextRef = useRef('');
   const shouldRestartRef = useRef(false);
+  const abortRef = useRef(false);
 
   const [finalTranscript, setFinalTranscript] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
@@ -47,14 +72,138 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
   const [isSupported, setIsSupported] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const isElectron = typeof window !== 'undefined' && !!window.electronAPI;
+
   useEffect(() => {
-    if (!createRecognition()) {
+    if (isElectron) {
+      setIsSupported(true);
+    } else if (!createRecognition()) {
       setIsSupported(false);
       setError('当前浏览器不支持语音识别，请使用 Chrome 或 Edge');
     }
+  }, [isElectron]);
+
+  // ── Electron mode: AudioContext + RMS VAD + sherpa-onnx ASR ─────────
+
+  const startElectron = useCallback(async () => {
+    abortRef.current = false;
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (abortRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      streamRef.current = stream;
+
+      const audioCtx = new AudioContext({ sampleRate: SAMPLE_RATE });
+      audioCtxRef.current = audioCtx;
+
+      const source = audioCtx.createMediaStreamSource(stream);
+      const processor = audioCtx.createScriptProcessor(FRAME_SIZE, 1, 1);
+
+      const segmentChunks: Float32Array[] = [];
+      let silenceCounter = 0;
+      let speechFrames = 0;
+      let isSpeaking = false;
+      let pendingCount = 0;
+
+      processor.onaudioprocess = (e: AudioProcessingEvent) => {
+        if (abortRef.current) return;
+
+        const input = e.inputBuffer.getChannelData(0);
+        const frame = new Float32Array(input);
+        const rms = computeRMS(frame);
+
+        if (rms > SPEECH_THRESHOLD) {
+          if (!isSpeaking) {
+            isSpeaking = true;
+            segmentChunks.length = 0;
+            speechFrames = 0;
+            silenceCounter = 0;
+            setInterimTranscript('...');
+          }
+          silenceCounter = 0;
+          speechFrames++;
+          segmentChunks.push(frame);
+        } else if (isSpeaking) {
+          silenceCounter++;
+          segmentChunks.push(frame);
+
+          if (silenceCounter >= SILENCE_CUT_FRAMES && speechFrames >= MIN_SPEECH_FRAMES) {
+            isSpeaking = false;
+
+            const speechChunks = segmentChunks.slice(0, -silenceCounter);
+            const totalLen = speechChunks.reduce((s, c) => s + c.length, 0);
+            const segment = new Float32Array(totalLen);
+            let offset = 0;
+            for (const c of speechChunks) {
+              segment.set(c, offset);
+              offset += c.length;
+            }
+
+            pendingCount++;
+            window.electronAPI!.transcribeAudio(SAMPLE_RATE, segment)
+              .then((text) => {
+                if (text) {
+                  finalTextRef.current += text;
+                  setFinalTranscript(finalTextRef.current);
+                }
+              })
+              .catch((err: any) => {
+                setError(err.message || '识别失败');
+              })
+              .finally(() => {
+                pendingCount--;
+                if (pendingCount === 0) setInterimTranscript('');
+              });
+
+            segmentChunks.length = 0;
+            silenceCounter = 0;
+            speechFrames = 0;
+          }
+        }
+      };
+
+      source.connect(processor);
+      processor.connect(audioCtx.destination);
+
+      setIsListening(true);
+      setError(null);
+      setFinalTranscript('');
+      setInterimTranscript('');
+      finalTextRef.current = '';
+    } catch (err: any) {
+      if (err.name === 'NotAllowedError') {
+        setError('麦克风权限被拒绝，请在系统设置中允许麦克风访问');
+      } else if (err.name === 'NotFoundError') {
+        setError('未检测到麦克风设备，请检查麦克风连接');
+      } else {
+        setError(err.message || '无法访问麦克风');
+      }
+    }
   }, []);
 
-  const startListening = useCallback((lang: string) => {
+  const stopElectron = useCallback(() => {
+    abortRef.current = true;
+
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close();
+      audioCtxRef.current = null;
+    }
+
+    setIsListening(false);
+  }, []);
+
+  // ── Web Speech API mode ─────────────────────────────────────────────
+
+  const startWeb = useCallback((lang: string) => {
     if (!createRecognition()) {
       setIsSupported(false);
       return;
@@ -94,9 +243,7 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
 
     recognition.onend = () => {
       if (shouldRestartRef.current) {
-        try {
-          recognition.start();
-        } catch {
+        try { recognition.start(); } catch {
           shouldRestartRef.current = false;
           setIsListening(false);
         }
@@ -107,9 +254,7 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
       }
     };
 
-    try {
-      recognition.start();
-    } catch {
+    try { recognition.start(); } catch {
       setError('语音识别启动失败');
       return;
     }
@@ -121,16 +266,37 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
     setInterimTranscript('');
   }, []);
 
-  const stopListening = useCallback(() => {
+  const stopWeb = useCallback(() => {
     shouldRestartRef.current = false;
     recognitionRef.current?.stop();
     recognitionRef.current = null;
   }, []);
 
+  // ── Public interface ────────────────────────────────────────────────
+
+  const startListening = useCallback((lang: string) => {
+    if (isElectron) {
+      startElectron();
+    } else {
+      startWeb(lang);
+    }
+  }, [isElectron, startElectron, startWeb]);
+
+  const stopListening = useCallback(() => {
+    if (isElectron) {
+      stopElectron();
+    } else {
+      stopWeb();
+    }
+  }, [isElectron, stopElectron, stopWeb]);
+
   useEffect(() => {
     return () => {
+      abortRef.current = true;
       shouldRestartRef.current = false;
       recognitionRef.current?.stop();
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      audioCtxRef.current?.close();
     };
   }, []);
 
