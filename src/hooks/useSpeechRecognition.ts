@@ -18,10 +18,13 @@ interface SpeechRecognitionActions {
 const SAMPLE_RATE = 16000;
 const FRAME_SIZE = 512;
 const MIN_SPEECH_THRESHOLD = 0.010;
-const THRESHOLD_MULTIPLIER = 3;
+const SPEECH_START_RATIO = 3.0;
+const SPEECH_END_RATIO = 1.8;
 const CALIBRATION_FRAMES = 16;
 const SILENCE_CUT_FRAMES = 25;
-const MIN_SPEECH_FRAMES = 8;
+const TAIL_TRIM_FRAMES = 8;
+const MIN_SPEECH_FRAMES = 16;
+const PRE_SPEECH_BUFFER = 4;
 
 // ── Web Speech API helpers ────────────────────────────────────────────
 
@@ -96,7 +99,13 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
     abortRef.current = false;
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          noiseSuppression: true,
+          echoCancellation: true,
+          autoGainControl: true,
+        },
+      });
       if (abortRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
@@ -111,9 +120,11 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
       const processor = audioCtx.createScriptProcessor(FRAME_SIZE, 1, 1);
 
       const noiseSamples: number[] = [];
-      let speechThreshold = MIN_SPEECH_THRESHOLD;
+      let startThreshold = MIN_SPEECH_THRESHOLD;
+      let endThreshold = MIN_SPEECH_THRESHOLD * 0.6;
       let calibrated = false;
       const segmentChunks: Float32Array[] = [];
+      const preSpeechBuffer: Float32Array[] = [];
       let silenceCounter = 0;
       let speechFrames = 0;
       let isSpeaking = false;
@@ -126,21 +137,36 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
         const frame = new Float32Array(input);
         const rms = computeRMS(frame);
 
+        // Pre-speech ring buffer
+        preSpeechBuffer.push(frame);
+        if (preSpeechBuffer.length > PRE_SPEECH_BUFFER) preSpeechBuffer.shift();
+
         if (!calibrated) {
           noiseSamples.push(rms);
+          // Skip frames with abnormally high energy (likely speech during calibration)
+          if (noiseSamples.length >= 4) {
+            const noiseAvg = noiseSamples.reduce((a, b) => a + b, 0) / noiseSamples.length;
+            if (rms > noiseAvg * 5) {
+              noiseSamples.pop(); // discard this frame from noise calculation
+              return;
+            }
+          }
           if (noiseSamples.length >= CALIBRATION_FRAMES) {
             const noiseFloor = noiseSamples.reduce((a, b) => a + b, 0) / noiseSamples.length;
-            speechThreshold = Math.max(noiseFloor * THRESHOLD_MULTIPLIER, MIN_SPEECH_THRESHOLD);
+            startThreshold = Math.max(noiseFloor * SPEECH_START_RATIO, MIN_SPEECH_THRESHOLD);
+            endThreshold = Math.max(noiseFloor * SPEECH_END_RATIO, MIN_SPEECH_THRESHOLD * 0.6);
             calibrated = true;
           }
           return;
         }
 
-        if (rms > speechThreshold) {
+        if (rms > startThreshold) {
           if (!isSpeaking) {
             isSpeaking = true;
             segmentChunks.length = 0;
-            speechFrames = 0;
+            // Prepend pre-speech buffer to capture speech onset
+            segmentChunks.push(...preSpeechBuffer);
+            speechFrames = preSpeechBuffer.length;
             silenceCounter = 0;
             setInterimTranscript('...');
           }
@@ -151,11 +177,19 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
           silenceCounter++;
           segmentChunks.push(frame);
 
-          if (silenceCounter >= SILENCE_CUT_FRAMES && speechFrames >= MIN_SPEECH_FRAMES) {
+          // Use lower endThreshold to prevent premature cut-off
+          if (silenceCounter >= SILENCE_CUT_FRAMES && rms < endThreshold && speechFrames >= MIN_SPEECH_FRAMES) {
             isSpeaking = false;
 
-            const speechChunks = segmentChunks.slice(0, -silenceCounter);
+            const trimFrames = Math.min(silenceCounter, TAIL_TRIM_FRAMES);
+            const speechChunks = segmentChunks.slice(0, -trimFrames);
             const totalLen = speechChunks.reduce((s, c) => s + c.length, 0);
+            if (totalLen === 0) {
+              segmentChunks.length = 0;
+              silenceCounter = 0;
+              speechFrames = 0;
+              return;
+            }
             const segment = new Float32Array(totalLen);
             let offset = 0;
             for (const c of speechChunks) {
