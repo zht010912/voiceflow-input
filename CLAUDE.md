@@ -128,6 +128,8 @@ npm run test:run                # L2 单元测试，必须全部通过
 
 ### 环节 3：提交
 
+**⚠️ 提交前必须经用户确认，不得擅自 commit。**
+
 ```bash
 # 按变更范围逐文件 add，不使用 git add . 或 git add -A
 git add <具体文件1> <具体文件2> ...
@@ -141,6 +143,13 @@ commit 类型：`feat` 新功能 | `fix` 修 bug | `docs` 文档 | `refactor` �
 ### 环节 4：推送
 
 **重要**：国内网络直连 GitHub HTTPS 会被墙，必须用 gh CLI 认证通道。
+
+**Push 经验总结**：
+- `github.com:443` 在国内间歇性被阻断（ICMP ping 可通但 TCP 不通）
+- `api.github.com` 通常可通（gh CLI 的 API 调用走此端点）
+- **推送前先 ping github.com 确认连通性**，ping 不通时不要反复重试 push
+- 连通时：`gh auth setup-git` → `git push` 一条命令即可
+- 不连通时：HTTPS/SSH 均不可用，等网络恢复或使用 VPN/代理
 
 ```bash
 # 每次 push 前先执行（一次配置，会话内有效）
