@@ -12,7 +12,7 @@ interface SpeechRecognitionState {
 }
 
 interface SpeechRecognitionActions {
-  startListening: (lang: string) => void;
+  startListening: () => void;
   stopListening: () => void;
 }
 
@@ -337,7 +337,7 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
 
   // ── Web Speech API mode ─────────────────────────────────────────────
 
-  const startWeb = useCallback((lang: string) => {
+  const startWeb = useCallback(() => {
     if (!createRecognition()) {
       setIsSupported(false);
       return;
@@ -349,7 +349,7 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
     const recognition = createRecognition()!;
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.lang = lang;
+    recognition.lang = 'zh-CN';
 
     finalTextRef.current = '';
     shouldRestartRef.current = true;
@@ -408,11 +408,11 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
 
   // ── Public interface ────────────────────────────────────────────────
 
-  const startListening = useCallback((lang: string) => {
+  const startListening = useCallback(() => {
     if (isElectron) {
       startElectron();
     } else {
-      startWeb(lang);
+      startWeb();
     }
   }, [isElectron, startElectron, startWeb]);
 

@@ -30,10 +30,6 @@ test.describe('P0 VoiceFlow Speech Recognition Flow', () => {
     await expect(page.locator('.record-btn')).toBeVisible();
     await expect(page.locator('.record-btn-text')).toHaveText('开始录音');
 
-    // Language selector
-    await expect(page.locator('.language-tabs')).toBeVisible();
-    await expect(page.locator('.language-tab.active')).toHaveText('中文');
-
     // Transcript panel (empty state)
     await expect(page.locator('.transcript-placeholder')).toHaveText('点击录音按钮开始语音输入');
 
@@ -104,41 +100,6 @@ test.describe('P0 VoiceFlow Speech Recognition Flow', () => {
     // Should contain both utterances without duplication
     expect(fullText).toContain('我今天想去吃饭');
     // Should NOT show "我今天想我今天想" (duplication)
-  });
-
-  test('language selector is disabled during recording', async ({ page }) => {
-    await page.locator('.record-btn').click();
-
-    // All language tabs should have aria-disabled
-    const tabs = page.locator('.language-tab');
-    const count = await tabs.count();
-    for (let i = 0; i < count; i++) {
-      await expect(tabs.nth(i)).toHaveAttribute('aria-disabled', 'true');
-    }
-
-    // Clicking should trigger status message about stopping first
-    await tabs.nth(1).click({ force: true });
-    await expect(page.locator('.status-banner')).toContainText('请停止录音后再切换语言');
-  });
-
-  test('language selector is enabled after stopping recording', async ({ page }) => {
-    await page.locator('.record-btn').click();
-    await page.locator('.record-btn').click(); // Stop
-
-    // Tabs should be enabled again
-    const tabs = page.locator('.language-tab');
-    const count = await tabs.count();
-    for (let i = 0; i < count; i++) {
-      await expect(tabs.nth(i)).toHaveAttribute('aria-disabled', 'false');
-    }
-  });
-
-  test('switching language updates active tab', async ({ page }) => {
-    await page.locator('.language-tab').nth(1).click(); // English
-    await expect(page.locator('.language-tab.active')).toHaveText('English');
-
-    await page.locator('.language-tab').nth(2).click(); // Mixed
-    await expect(page.locator('.language-tab.active')).toHaveText('中英混合');
   });
 
   test('clear button clears transcript and shows status message', async ({ page }) => {
