@@ -184,6 +184,11 @@ ipcMain.handle('set-window-size', async (_event, width, height) => {
   }
 });
 
+// ── IPC: Quit app ──────────────────────────────────────────────────────
+ipcMain.handle('quit-app', async () => {
+  app.quit();
+});
+
 // ── IPC: Env config ────────────────────────────────────────────────────
 const ENV_PATH = path.join(__dirname, '..', '.env');
 const ENV_KEY_PREFIX = 'VITE_LLM_';

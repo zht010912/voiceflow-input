@@ -30,4 +30,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Window size control (for frameless dynamic resize)
   setWindowSize: (width, height) => ipcRenderer.invoke('set-window-size', width, height),
+
+  // Quit application
+  quitApp: () => ipcRenderer.invoke('quit-app'),
 });

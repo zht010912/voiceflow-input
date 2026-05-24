@@ -453,8 +453,8 @@ button, select, input, textarea,
 }
 
 .expanded-panel__action-btn {
-  padding: 6px 16px;
-  font-size: 0.82rem;
+  padding: 7px 14px;
+  font-size: 0.8rem;
   font-weight: 500;
   color: var(--text-secondary);
   background: rgba(255, 255, 255, 0.06);
@@ -483,6 +483,15 @@ button, select, input, textarea,
 
 .expanded-panel__action-btn--primary:hover:not(:disabled) {
   background: rgba(129, 140, 248, 0.25);
+}
+
+.expanded-panel__action-btn--quit {
+  color: rgba(248, 113, 113, 0.65);
+}
+
+.expanded-panel__action-btn--quit:hover {
+  background: rgba(248, 113, 113, 0.1);
+  color: var(--danger);
 }
 
 /* ══════════════════════════════════════════════════════════════════════

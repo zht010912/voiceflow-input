@@ -5,6 +5,7 @@ import { useAppState, useAppDispatch } from '@/context/AppContext';
 
 const CAPSULE_HEIGHT = 172;
 const EXPANDED_HEIGHT = 560;
+const EXPANDED_WITH_SETTINGS_HEIGHT = 780;
 const WINDOW_WIDTH = 760;
 
 function StatusBanner() {
@@ -32,19 +33,19 @@ function StatusBanner() {
 export default function App() {
   const [expanded, setExpanded] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
-  const { isRecording } = useAppState();
   const isElectron = typeof window !== 'undefined' && !!window.electronAPI;
-
-  useEffect(() => {
-    if (isRecording) setExpanded(false);
-  }, [isRecording]);
 
   // ── IPC window resize ────────────────────────────────────────────────
   useEffect(() => {
     if (!isElectron) return;
-    const h = expanded ? EXPANDED_HEIGHT : CAPSULE_HEIGHT;
-    window.electronAPI!.setWindowSize(WINDOW_WIDTH, h);
-  }, [expanded, isElectron]);
+    if (!expanded) {
+      window.electronAPI!.setWindowSize(WINDOW_WIDTH, CAPSULE_HEIGHT);
+    } else if (settingsVisible) {
+      window.electronAPI!.setWindowSize(WINDOW_WIDTH, EXPANDED_WITH_SETTINGS_HEIGHT);
+    } else {
+      window.electronAPI!.setWindowSize(WINDOW_WIDTH, EXPANDED_HEIGHT);
+    }
+  }, [expanded, settingsVisible, isElectron]);
 
   const handleToggleExpand = useCallback(() => {
     setExpanded((v) => !v);
