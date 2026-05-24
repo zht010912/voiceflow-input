@@ -1,0 +1,212 @@
+[
+  {
+    "id": 1,
+    "category": "short-zh",
+    "text": "今天天气真好，适合出去散步。",
+    "description": "简单中文短句，含逗号和句号"
+  },
+  {
+    "id": 2,
+    "category": "short-zh",
+    "text": "我喜欢吃苹果和香蕉。",
+    "description": "简单中文短句，含句号"
+  },
+  {
+    "id": 3,
+    "category": "short-zh",
+    "text": "明天下午三点开会，请准时参加。",
+    "description": "中文短句，含逗号和时间"
+  },
+  {
+    "id": 4,
+    "category": "short-zh",
+    "text": "这本书非常有趣，我推荐你读一读。",
+    "description": "中文短句，含逗号和句号"
+  },
+  {
+    "id": 5,
+    "category": "short-zh",
+    "text": "请问最近的医院怎么走？",
+    "description": "中文短句，含问号"
+  },
+  {
+    "id": 6,
+    "category": "short-zh",
+    "text": "他每天早上六点起床跑步。",
+    "description": "中文短句，含时间"
+  },
+  {
+    "id": 7,
+    "category": "short-zh",
+    "text": "这个手机拍照效果真的很好！",
+    "description": "中文短句，含感叹号"
+  },
+  {
+    "id": 8,
+    "category": "short-zh",
+    "text": "咖啡和茶，你更喜欢哪一个？",
+    "description": "中文短句，含逗号和问号"
+  },
+  {
+    "id": 9,
+    "category": "short-zh",
+    "text": "周末我们一起去爬山吧。",
+    "description": "中文短句，含句号"
+  },
+  {
+    "id": 10,
+    "category": "short-zh",
+    "text": "今天的晚饭我做了红烧排骨和青菜。",
+    "description": "中文短句，含句号"
+  },
+  {
+    "id": 11,
+    "category": "short-en",
+    "text": "Hello, how are you today?",
+    "description": "英文短句，含逗号和问号"
+  },
+  {
+    "id": 12,
+    "category": "short-en",
+    "text": "I would like a cup of coffee, please.",
+    "description": "英文短句，含逗号和句号"
+  },
+  {
+    "id": 13,
+    "category": "short-en",
+    "text": "The weather is beautiful this morning.",
+    "description": "英文短句，含句号"
+  },
+  {
+    "id": 14,
+    "category": "short-en",
+    "text": "What time does the meeting start?",
+    "description": "英文短句，含问号"
+  },
+  {
+    "id": 15,
+    "category": "short-en",
+    "text": "Thank you very much for your help.",
+    "description": "英文短句，含句号"
+  },
+  {
+    "id": 16,
+    "category": "long-zh",
+    "text": "人工智能技术在过去几年取得了巨大进步，从自然语言处理到计算机视觉，各个领域都出现了突破性的应用。深度学习模型的规模不断扩大，训练成本也在持续下降，这使得越来越多的中小企业也能享受到人工智能带来的便利。",
+    "description": "中文长句，约80字，含逗号和句号"
+  },
+  {
+    "id": 17,
+    "category": "long-zh",
+    "text": "最近我在读一本关于认知心理学的书，里面讲到人类的记忆系统分为感觉记忆、短期记忆和长期记忆三种类型。感觉记忆只能保存不到一秒，短期记忆能保存大约二十秒，而长期记忆理论上可以保存一辈子，但需要通过反复提取来巩固。",
+    "description": "中文长句，约90字，含专业术语"
+  },
+  {
+    "id": 18,
+    "category": "long-zh",
+    "text": "今天早上我出门的时候发现下雨了，于是回去拿了一把伞。走到公交站发现等车的人特别多，可能是因为下雨大家都选择坐公交而不是骑车。等了大概二十分钟车才来，上车后发现已经没有座位了，只好站着到了公司。",
+    "description": "中文长句，约80字，叙事性内容"
+  },
+  {
+    "id": 19,
+    "category": "long-zh",
+    "text": "在设计软件系统架构时，我们需要考虑多个维度的因素，包括可扩展性、可维护性、性能和安全。一个好的架构应该能够在需求变化时快速适应，同时保持代码的整洁和模块化。微服务架构和单体架构各有优劣，选择哪种方案取决于具体的业务场景和团队规模。",
+    "description": "中文长句，约90字，含逗号和句号，偏技术"
+  },
+  {
+    "id": 20,
+    "category": "long-zh",
+    "text": "周末和朋友去了一家新开的火锅店，店面装修很有特色，服务也很周到。我们点了麻辣和番茄两种锅底，牛肉和羊肉都很新鲜，蔬菜也很丰富。吃完之后店员还送了每人一份小甜品，整体体验非常不错，下次还会再来。",
+    "description": "中文长句，约80字，叙事性内容"
+  },
+  {
+    "id": 21,
+    "category": "mixed-cn-en",
+    "text": "我们团队使用 React 和 TypeScript 开发前端项目。",
+    "description": "中英混合，含技术名词"
+  },
+  {
+    "id": 22,
+    "category": "mixed-cn-en",
+    "text": "这个 API 接口需要传一个 JSON 格式的参数。",
+    "description": "中英混合，含技术名词"
+  },
+  {
+    "id": 23,
+    "category": "mixed-cn-en",
+    "text": "请把这份文件用电子邮件发送到 HR 部门。",
+    "description": "中英混合，含英文缩写"
+  },
+  {
+    "id": 24,
+    "category": "mixed-cn-en",
+    "text": "我们使用的是 ChatGPT 的最新版本模型。",
+    "description": "中英混合，含英文产品名"
+  },
+  {
+    "id": 25,
+    "category": "mixed-cn-en",
+    "text": "在 Linux 系统上可以用 Docker 来部署服务。",
+    "description": "中英混合，含技术名词"
+  },
+  {
+    "id": 26,
+    "category": "digits-terms",
+    "text": "我的手机号码是 13800138000，请记一下。",
+    "description": "含11位手机号"
+  },
+  {
+    "id": 27,
+    "category": "digits-terms",
+    "text": "订单编号 20240524001，总金额 1999 元。",
+    "description": "含订单号和金额"
+  },
+  {
+    "id": 28,
+    "category": "digits-terms",
+    "text": "会议室在三楼 302 房间，时间是下午两点半。",
+    "description": "含房间号和数字时间"
+  },
+  {
+    "id": 29,
+    "category": "digits-terms",
+    "text": "今年的销售目标是五千万，比去年增长了百分之二十。",
+    "description": "含中文数字表达"
+  },
+  {
+    "id": 30,
+    "category": "digits-terms",
+    "text": "从北京到上海的高铁大约需要四个半小时。",
+    "description": "含时间和城市名"
+  },
+  {
+    "id": 31,
+    "category": "noise",
+    "text": "嗯，我觉得这个方案确实有一些问题。",
+    "description": "含口语填充词'嗯'"
+  },
+  {
+    "id": 32,
+    "category": "noise",
+    "text": "那个，我想说的是，我们是不是可以先讨论一下。",
+    "description": "含口语填充词'那个'"
+  },
+  {
+    "id": 33,
+    "category": "noise",
+    "text": "就是说，这个功能，嗯，还需要再测试一下。",
+    "description": "含'就是说'和'嗯'填充词"
+  },
+  {
+    "id": 34,
+    "category": "noise",
+    "text": "然后呢，我们下一步的计划是这样的。",
+    "description": "含口语过渡词'然后呢'"
+  },
+  {
+    "id": 35,
+    "category": "noise",
+    "text": "呃，这个问题比较复杂，需要从几个方面来看。",
+    "description": "含口语填充词'呃'"
+  }
+]
