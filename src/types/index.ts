@@ -1,3 +1,16 @@
+/** Electron IPC API 类型（由 preload.cjs 注入） */
+export interface ElectronAPI {
+  transcribeAudio(sampleRate: number, samples: Float32Array): Promise<string>;
+  getASRStatus(): Promise<{ ready: boolean }>;
+  onASRResult(callback: (text: string) => void): () => void;
+}
+
+declare global {
+  interface Window {
+    electronAPI?: ElectronAPI;
+  }
+}
+
 /** 语言模式 */
 export type LanguageMode = 'zh-CN' | 'en-US' | 'mixed';
 

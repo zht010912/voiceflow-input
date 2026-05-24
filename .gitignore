@@ -4,6 +4,9 @@ node_modules
 # Build output
 dist
 
+# ASR model (too large for git, use npm run setup to download)
+vendor
+
 # Environment variables
 .env
 
@@ -21,6 +24,9 @@ CC_WORKPLAN.md
 # Test outputs
 test-results
 playwright-report
+
+# Electron build output
+release
 
 # OS
 .DS_Store
