@@ -22,6 +22,7 @@ export default function VoiceRecorder() {
   } = useSpeechRecognition();
 
   const prevFinalRef = useRef('');
+  const prevListeningRef = useRef(false);
 
   // Sync final transcript to context (only append new text)
   useEffect(() => {
@@ -33,6 +34,15 @@ export default function VoiceRecorder() {
       prevFinalRef.current = finalTranscript;
     }
   }, [finalTranscript, dispatch]);
+
+  // When recording starts (via button OR hotkey), clear context
+  useEffect(() => {
+    if (isListening && !prevListeningRef.current) {
+      prevFinalRef.current = '';
+      dispatch({ type: 'CLEAR_TRANSCRIPT' });
+    }
+    prevListeningRef.current = isListening;
+  }, [isListening, dispatch]);
 
   // Sync interim transcript to context (replace)
   useEffect(() => {
@@ -55,11 +65,9 @@ export default function VoiceRecorder() {
     if (isListening) {
       stopListening();
     } else {
-      prevFinalRef.current = '';
-      dispatch({ type: 'CLEAR_TRANSCRIPT' });
       startListening(LANGUAGE_CODES[language] || 'zh-CN');
     }
-  }, [isListening, language, startListening, stopListening, dispatch]);
+  }, [isListening, language, startListening, stopListening]);
 
   // When language changes while NOT recording, we don't need to do anything
   // The new language will be picked up on next startListening call

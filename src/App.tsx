@@ -4,6 +4,7 @@ import VoiceRecorder from '@/components/VoiceRecorder';
 import LanguageSelector from '@/components/LanguageSelector';
 import TranscriptPanel from '@/components/TranscriptPanel';
 import ActionBar from '@/components/ActionBar';
+import HotkeySettings from '@/components/HotkeySettings';
 import { useAppState, useAppDispatch } from '@/context/AppContext';
 
 function StatusBanner() {
@@ -37,6 +38,7 @@ export default function App() {
         <LanguageSelector />
         <TranscriptPanel />
         <ActionBar />
+        <HotkeySettings />
       </main>
       <StatusBanner />
     </div>
