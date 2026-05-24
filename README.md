@@ -14,10 +14,13 @@ VoiceFlow 是一个面向多场景文本输入的智能语音输入助手，支�
 
 - **离线语音识别**：基于 sherpa-onnx + SenseVoice 模型，支持中/英/日/韩/粤 5 语言离线识别
 - **VAD 自动分句**：实时检测停顿，自动切句并逐句上屏，无需手动控制录音起止
+- **F9 全局热键**：系统级快捷键一键启停录音，不打断当前工作流
+- **直接键入**：识别文本自动键入当前活跃应用（剪贴板 + Ctrl+V）
 - **智能标点**：SenseVoice 内置 ITN 标点还原，自动添加标点符号
 - **语言自动检测**：SenseVoice 自动识别语种，无需手动切换
-- **场景模式**：通用输入 / 学习笔记 / 会议纪要 / 面试表达（P1 阶段接入）
-- **历史记录**：转录历史回顾与复用（P1 阶段接入）
+- **导出 Markdown / TXT**：转录文本导出为文件，含时间/语言/时长/字数元信息
+- **玻璃拟态胶囊 UI**：无边框透明窗口，动态尺寸适配，全局半透明玻璃质感
+- **LLM 智能整理**：可选 LLM 后处理（口语化整理、标点优化），需配置 API Key
 
 ## 技术架构
 
@@ -30,7 +33,7 @@ VoiceFlow 是一个面向多场景文本输入的智能语音输入助手，支�
 | VAD 分句 | RMS 能量检测 + 自适应阈值（渲染进程） |
 | Web fallback | Web Speech API（仅限 Chrome/Edge） |
 | 状态管理 | React Context + useReducer |
-| 持久化存储 | localStorage |
+| 持久化存储 | localStorage + settings.json |
 | 样式方案 | CSS Variables |
 | 打包分发 | electron-builder |
 

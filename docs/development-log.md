@@ -261,3 +261,45 @@
 - 人工验收无边框透明窗口的拖拽、点击、展开面板、逐句文本显示
 - 进入 P1 功能开发（导出功能、场景模式等）
 - 考虑系统托盘图标支持最小化到托盘
+
+---
+
+## Day 8 (2026-05-25) — 导出功能 + 视觉质感增强
+
+### 已完成
+
+**视觉质感增强（纯 CSS）**
+- 胶囊/展开面板玻璃拟态升级：渐变背景 + `backdrop-filter: saturate()` + inset 高光
+- 胶囊后方柔和紫蓝扩散光晕（`.capsule-stage::before` 伪元素）
+- 状态灯呼吸动画优化（recording: scale 1→1.08 + opacity 呼吸）
+- 按钮质感统一：hover 上浮 translateY(-1px)，active 缩放 scale(0.95)
+- 文本色板微调（slate 色系）
+- 入场动画（capsuleIn, panelIn）
+- `prefers-reduced-motion: reduce` + `focus-visible` 可访问性
+- 范围：仅改 `src/styles/global.css`，不变更任何组件逻辑
+
+**导出功能（Markdown / TXT）**
+- 导出按钮从占位 stub 升级为正式功能
+- 点击"导出"弹出格式选择小菜单（Markdown / TXT）
+- Electron 路径：IPC → `dialog.showSaveDialog` 系统保存对话框 → `fs.writeFile`
+- 默认保存目录：`Documents/VoiceFlow`，支持记忆上次目录（settings.json）
+- Web 降级：Blob + `<a download>` 浏览器下载
+- 导出内容含：时间、识别语言、录音时长、字数、转录正文
+- 新增纯函数服务 `src/services/exportService.ts`（6 个函数，方便单元测试）
+- 新增 `duration` 字段到 AppState，停止录音时自动记录
+- 空 transcript 时导出按钮 disabled
+
+**测试**
+- 单元测试：从 65 → 81（新增 exportService 16 个用例）
+- E2E 测试：从 9 → 10（新增导出菜单 + 下载验证）
+- typecheck 零错误
+
+### 问题与调整
+- countWords 初版算法对中英混合文本双计 → 改为 CJK 逐字 + 英文分词两阶段统计
+- appContext 初始字段数从 7 变 8（新增 duration），测试断言同步更新
+
+### 下一步
+- 项目进入收尾阶段，更新 README 和产品文档
+- 人工验收导出功能（12 项）
+- 展示优化（Demo 录制、UI 微调）
+- 场景模式、草稿缓存等 P1/P2 功能按需取舍

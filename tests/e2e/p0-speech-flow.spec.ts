@@ -161,6 +161,38 @@ test.describe('P0 VoiceFlow Speech Recognition Flow', () => {
     // Copy button should be disabled (no transcript)
     await expect(page.locator('.expanded-panel__action-btn').first()).toBeDisabled();
     await expect(page.locator('.expanded-panel__action-btn').nth(1)).toBeDisabled();
+    // Export button should also be disabled (no transcript)
+    await expect(page.locator('.expanded-panel__action-btn').nth(2)).toBeDisabled();
+  });
+
+  test('export menu shows format options when transcript is non-empty', async ({ page }) => {
+    // Record and get some text first
+    await page.locator('.voice-capsule__btn--record').click();
+    await page.evaluate(() => {
+      window.__mockSpeech.__simulateFinal('今天天气真好');
+    });
+    await page.locator('.voice-capsule__btn--stop').click();
+    await page.waitForTimeout(600);
+
+    // Open expanded panel
+    await page.locator('.voice-capsule__content').click();
+    await expect(page.locator('.expanded-panel')).toBeVisible();
+
+    // Click export button
+    await page.locator('.expanded-panel__action-btn').nth(2).click();
+
+    // Export menu should appear with markdown and txt options
+    await expect(page.locator('.expanded-panel__export-menu')).toBeVisible();
+    await expect(page.locator('.expanded-panel__export-menu-item').first()).toHaveText('Markdown');
+    await expect(page.locator('.expanded-panel__export-menu-item').nth(1)).toHaveText('TXT');
+
+    // Clicking a menu item closes the menu (Markdown in web mode triggers Blob download)
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 5000 }),
+      page.locator('.expanded-panel__export-menu-item').first().click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/VoiceFlow_.*\.md/);
+    await expect(page.locator('.expanded-panel__export-menu')).not.toBeVisible();
   });
 
   test('status message auto-dismisses after 2 seconds', async ({ page }) => {

@@ -78,6 +78,7 @@ export default function VoiceCapsule({ onToggleExpand }: Props) {
     if (isListening && !prevListeningRef.current) {
       prevFinalRef.current = '';
       dispatch({ type: 'CLEAR_TRANSCRIPT' });
+      dispatch({ type: 'SET_DURATION', payload: 0 });
       setIsProcessing(false);
       setElapsed(0);
       setFrozenTime(0);
@@ -117,6 +118,7 @@ export default function VoiceCapsule({ onToggleExpand }: Props) {
     if (isListening) {
       stopListening();
       setFrozenTime(elapsed);
+      dispatch({ type: 'SET_DURATION', payload: elapsed });
       setIsProcessing(true);
       setTimeout(() => setIsProcessing(false), 400);
     } else {

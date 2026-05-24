@@ -33,4 +33,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Quit application
   quitApp: () => ipcRenderer.invoke('quit-app'),
+
+  // Export transcript (Markdown / TXT)
+  exportTranscript: (payload) => ipcRenderer.invoke('export-transcript', payload),
+  getExportSettings: () => ipcRenderer.invoke('get-export-settings'),
 });

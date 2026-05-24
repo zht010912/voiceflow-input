@@ -1,5 +1,7 @@
-import { useCallback } from 'react';
+import { useCallback, useState, useRef, useEffect } from 'react';
 import { useAppState, useAppDispatch } from '@/context/AppContext';
+import type { ExportFormat } from '@/types';
+import { countWords, generateMarkdown, generateTxt, generateFileName } from '@/services/exportService';
 import SettingsPanel from './SettingsPanel';
 
 interface Props {
@@ -9,10 +11,26 @@ interface Props {
 }
 
 export default function ExpandedPanel({ visible, settingsVisible, onToggleSettings }: Props) {
-  const { transcript, interimTranscript } = useAppState();
+  const { transcript, interimTranscript, language, duration } = useAppState();
   const dispatch = useAppDispatch();
   const isEmpty = !transcript && !interimTranscript;
   const isElectron = typeof window !== 'undefined' && !!window.electronAPI;
+
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Click outside to close export menu
+  useEffect(() => {
+    if (!showExportMenu) return;
+    const handleClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setShowExportMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, [showExportMenu]);
 
   const handleClear = useCallback(() => {
     if (isEmpty) return;
@@ -30,9 +48,53 @@ export default function ExpandedPanel({ visible, settingsVisible, onToggleSettin
     }
   }, [transcript, dispatch]);
 
-  const handleExport = useCallback(() => {
-    dispatch({ type: 'SET_STATUS_MESSAGE', payload: '导出功能将在下一阶段支持' });
-  }, [dispatch]);
+  const handleExport = useCallback((format: ExportFormat) => {
+    setShowExportMenu(false);
+    if (!transcript) {
+      dispatch({ type: 'SET_STATUS_MESSAGE', payload: '暂无内容可导出' });
+      return;
+    }
+    setIsExporting(true);
+
+    const payload = {
+      content: transcript,
+      format,
+      language,
+      duration,
+      wordCount: countWords(transcript),
+      createdAt: new Date().toISOString(),
+    };
+
+    if (isElectron) {
+      window.electronAPI!.exportTranscript(payload).then((result) => {
+        setIsExporting(false);
+        if (result.canceled) {
+          dispatch({ type: 'SET_STATUS_MESSAGE', payload: '已取消导出' });
+        } else if (result.success) {
+          const label = format === 'markdown' ? 'Markdown' : 'TXT';
+          dispatch({ type: 'SET_STATUS_MESSAGE', payload: `已导出 ${label} 文件` });
+        } else {
+          dispatch({ type: 'SET_STATUS_MESSAGE', payload: result.error || '导出失败' });
+        }
+      }).catch((err) => {
+        setIsExporting(false);
+        dispatch({ type: 'SET_STATUS_MESSAGE', payload: err?.message || '导出失败' });
+      });
+    } else {
+      // Web fallback: Blob download
+      const content = format === 'markdown' ? generateMarkdown(payload) : generateTxt(payload);
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = generateFileName(format);
+      a.click();
+      URL.revokeObjectURL(url);
+      setIsExporting(false);
+      const label = format === 'markdown' ? 'Markdown' : 'TXT';
+      dispatch({ type: 'SET_STATUS_MESSAGE', payload: `已导出 ${label} 文件` });
+    }
+  }, [transcript, language, duration, isElectron, dispatch]);
 
   const handleQuit = useCallback(() => {
     if (isElectron) {
@@ -69,9 +131,34 @@ export default function ExpandedPanel({ visible, settingsVisible, onToggleSettin
         <button className="expanded-panel__action-btn" onClick={handleCopy} disabled={!transcript} type="button">
           复制
         </button>
-        <button className="expanded-panel__action-btn" onClick={handleExport} type="button">
-          导出
-        </button>
+        <div className="expanded-panel__export-wrapper" ref={menuRef}>
+          <button
+            className="expanded-panel__action-btn"
+            onClick={() => setShowExportMenu((v) => !v)}
+            disabled={!transcript || isExporting}
+            type="button"
+          >
+            {isExporting ? '导出中…' : '导出'}
+          </button>
+          {showExportMenu && (
+            <div className="expanded-panel__export-menu">
+              <button
+                className="expanded-panel__export-menu-item"
+                onClick={() => handleExport('markdown')}
+                type="button"
+              >
+                Markdown
+              </button>
+              <button
+                className="expanded-panel__export-menu-item"
+                onClick={() => handleExport('txt')}
+                type="button"
+              >
+                TXT
+              </button>
+            </div>
+          )}
+        </div>
         <button
           className={`expanded-panel__action-btn${settingsVisible ? ' expanded-panel__action-btn--primary' : ''}`}
           onClick={onToggleSettings}
