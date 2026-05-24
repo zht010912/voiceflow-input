@@ -4,6 +4,16 @@ export interface ElectronAPI {
   transcribeAudio(sampleRate: number, samples: Float32Array): Promise<string>;
   /** Check if ASR engine is ready */
   getASRStatus(): Promise<{ ready: boolean }>;
+  /** Type text into the currently active application (clipboard + Ctrl+V) */
+  typeText(text: string): Promise<void>;
+  /** Listen for F9 global hotkey press. Returns unsubscribe function. */
+  onF9Pressed(callback: () => void): () => void;
+  /** Notify main process of recording state change (updates taskbar overlay icon) */
+  notifyRecordingState(isRecording: boolean): void;
+  /** Set global hotkey (e.g. 'F9', 'F8') */
+  setHotkey(hotkey: string): Promise<string>;
+  /** Get current global hotkey */
+  getHotkey(): Promise<string>;
 }
 
 declare global {

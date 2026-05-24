@@ -364,3 +364,56 @@ body {
     padding: 20px 16px;
   }
 }
+
+/* === Hotkey Settings === */
+.hotkey-settings {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.hotkey-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.hotkey-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hotkey-value {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  background: var(--color-primary-light);
+  padding: 3px 10px;
+  border-radius: 4px;
+}
+
+.hotkey-capturing {
+  font-size: 0.9rem;
+  color: var(--color-primary);
+  animation: pulse-dot 1s ease-in-out infinite;
+}
+
+.hotkey-change-btn,
+.hotkey-cancel-btn {
+  padding: 4px 14px;
+  font-size: 0.8rem;
+}
+
+.hotkey-saved {
+  font-size: 0.8rem;
+  color: var(--color-success);
+}

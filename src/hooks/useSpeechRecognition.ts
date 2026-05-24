@@ -75,6 +75,11 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
   const [error, setError] = useState<string | null>(null);
 
   const isElectron = typeof window !== 'undefined' && !!window.electronAPI;
+  const isListeningRef = useRef(false);
+
+  useEffect(() => {
+    isListeningRef.current = isListening;
+  }, [isListening]);
 
   useEffect(() => {
     if (isElectron) {
@@ -164,6 +169,7 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
                 if (text) {
                   finalTextRef.current += text;
                   setFinalTranscript(finalTextRef.current);
+                  window.electronAPI!.typeText(text);
                 }
               })
               .catch((err: any) => {
@@ -215,6 +221,27 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
 
     setIsListening(false);
   }, []);
+
+  // ── F9 hotkey listener ─────────────────────────────────────────────
+  useEffect(() => {
+    if (!isElectron) return;
+
+    const unsub = window.electronAPI!.onF9Pressed(() => {
+      if (isListeningRef.current) {
+        stopElectron();
+      } else {
+        startElectron();
+      }
+    });
+
+    return unsub;
+  }, [isElectron, startElectron, stopElectron]);
+
+  // ── Notify main of recording state (overlay icon) ───────────────────
+  useEffect(() => {
+    if (!isElectron) return;
+    window.electronAPI!.notifyRecordingState(isListening);
+  }, [isListening, isElectron]);
 
   // ── Web Speech API mode ─────────────────────────────────────────────
 
