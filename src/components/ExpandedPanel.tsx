@@ -1,13 +1,6 @@
 import { useCallback } from 'react';
 import { useAppState, useAppDispatch } from '@/context/AppContext';
-import type { LanguageMode } from '@/types';
 import SettingsPanel from './SettingsPanel';
-
-const LANGUAGES: { value: LanguageMode; label: string; hint: string }[] = [
-  { value: 'zh-CN', label: '中文', hint: '' },
-  { value: 'en-US', label: 'English', hint: '' },
-  { value: 'mixed', label: '中英混合', hint: '中文识别 + 英文热词修正' },
-];
 
 interface Props {
   visible: boolean;
@@ -16,9 +9,10 @@ interface Props {
 }
 
 export default function ExpandedPanel({ visible, settingsVisible, onToggleSettings }: Props) {
-  const { transcript, interimTranscript, language, isRecording } = useAppState();
+  const { transcript, interimTranscript } = useAppState();
   const dispatch = useAppDispatch();
   const isEmpty = !transcript && !interimTranscript;
+  const isElectron = typeof window !== 'undefined' && !!window.electronAPI;
 
   const handleClear = useCallback(() => {
     if (isEmpty) return;
@@ -40,13 +34,11 @@ export default function ExpandedPanel({ visible, settingsVisible, onToggleSettin
     dispatch({ type: 'SET_STATUS_MESSAGE', payload: '导出功能将在下一阶段支持' });
   }, [dispatch]);
 
-  const handleLanguage = useCallback((lang: LanguageMode) => {
-    if (isRecording) {
-      dispatch({ type: 'SET_STATUS_MESSAGE', payload: '请停止录音后再切换语言' });
-      return;
+  const handleQuit = useCallback(() => {
+    if (isElectron) {
+      window.electronAPI!.quitApp();
     }
-    dispatch({ type: 'SET_LANGUAGE', payload: lang });
-  }, [isRecording, dispatch]);
+  }, [isElectron]);
 
   if (!visible) return null;
 
@@ -69,31 +61,6 @@ export default function ExpandedPanel({ visible, settingsVisible, onToggleSettin
         )}
       </div>
 
-      {/* ── Language selector ────────────────────────────────────────── */}
-      <div className="expanded-panel__section">
-        <span className="expanded-panel__label">识别语言</span>
-        <div className="language-segment" role="radiogroup" aria-label="识别语言">
-          {LANGUAGES.map((l) => (
-            <button
-              key={l.value}
-              className={`language-segment__btn ${language === l.value ? 'language-segment__btn--active' : ''}`}
-              onClick={() => handleLanguage(l.value)}
-              disabled={isRecording}
-              aria-disabled={isRecording}
-              role="radio"
-              aria-checked={language === l.value}
-              title={l.hint || undefined}
-              type="button"
-            >
-              {l.label}
-            </button>
-          ))}
-        </div>
-        {isRecording && (
-          <span className="expanded-panel__hint">请停止录音后再切换语言</span>
-        )}
-      </div>
-
       {/* ── Actions ──────────────────────────────────────────────────── */}
       <div className="expanded-panel__actions">
         <button className="expanded-panel__action-btn" onClick={handleClear} disabled={isEmpty} type="button">
@@ -112,6 +79,11 @@ export default function ExpandedPanel({ visible, settingsVisible, onToggleSettin
         >
           设置
         </button>
+        {isElectron && (
+          <button className="expanded-panel__action-btn expanded-panel__action-btn--quit" onClick={handleQuit} type="button">
+            退出
+          </button>
+        )}
       </div>
 
       {/* ── Settings ─────────────────────────────────────────────────── */}
