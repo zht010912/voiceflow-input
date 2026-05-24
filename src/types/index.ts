@@ -22,6 +22,10 @@ export interface ElectronAPI {
   setWindowSize(width: number, height: number): Promise<void>;
   /** Quit the application. */
   quitApp(): Promise<void>;
+  /** Export transcript as Markdown or TXT file (opens system save dialog). */
+  exportTranscript(payload: import('./index').ExportPayload): Promise<import('./index').ExportResult>;
+  /** Get export settings (lastExportDir, defaultExportFormat). */
+  getExportSettings(): Promise<{ lastExportDir?: string; defaultExportFormat?: string }>;
 }
 
 declare global {
@@ -32,6 +36,27 @@ declare global {
 
 /** 语言模式 */
 export type LanguageMode = 'zh-CN' | 'en-US' | 'mixed';
+
+/** 导出格式 */
+export type ExportFormat = 'markdown' | 'txt';
+
+/** 导出请求 payload（renderer → main IPC） */
+export interface ExportPayload {
+  content: string;
+  format: ExportFormat;
+  language: LanguageMode;
+  duration: number;
+  wordCount: number;
+  createdAt: string;
+}
+
+/** 导出结果（main → renderer IPC 响应） */
+export interface ExportResult {
+  success: boolean;
+  canceled?: boolean;
+  filePath?: string;
+  error?: string;
+}
 
 /** 全局应用状态 */
 export interface AppState {
@@ -49,6 +74,8 @@ export interface AppState {
   error: string | null;
   /** 操作提示消息（2 秒自动消失） */
   statusMessage: string | null;
+  /** 最近一次录音时长（秒） */
+  duration: number;
 }
 
 /** 全局状态 Action */
@@ -62,6 +89,7 @@ export type AppAction =
   | { type: 'SET_ERROR'; payload: string | null }
   | { type: 'SET_STATUS_MESSAGE'; payload: string }
   | { type: 'CLEAR_STATUS_MESSAGE' }
+  | { type: 'SET_DURATION'; payload: number }
   | { type: 'CLEAR_TRANSCRIPT' }
   | { type: 'RESET' };
 

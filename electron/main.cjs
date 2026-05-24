@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, nativeImage, dialog } = require('electron');
 const { execSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -244,6 +244,135 @@ ipcMain.handle('write-env-config', async (_event, key, value) => {
     throw err;
   }
 });
+
+// ── IPC: Export settings (settings.json in userData) ──────────────────
+const SETTINGS_PATH = path.join(app.getPath('userData'), 'settings.json');
+
+function readSettings() {
+  try {
+    if (!fs.existsSync(SETTINGS_PATH)) return {};
+    return JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf-8'));
+  } catch { return {}; }
+}
+
+function writeSettings(partial) {
+  const current = readSettings();
+  const merged = { ...current, ...partial };
+  fs.writeFileSync(SETTINGS_PATH, JSON.stringify(merged, null, 2), 'utf-8');
+}
+
+ipcMain.handle('get-export-settings', async () => {
+  return readSettings();
+});
+
+ipcMain.handle('export-transcript', async (_event, payload) => {
+  if (!payload || !payload.content) {
+    return { success: false, error: '内容为空' };
+  }
+
+  const settings = readSettings();
+  const defaultDir = settings.lastExportDir
+    || path.join(app.getPath('documents'), 'VoiceFlow');
+
+  const ext = payload.format === 'markdown' ? 'md' : 'txt';
+  const dateStr = formatExportDate(new Date());
+  const defaultName = `VoiceFlow_${dateStr}.${ext}`;
+
+  const result = await dialog.showSaveDialog({
+    title: '导出语音记录',
+    defaultPath: path.join(defaultDir, defaultName),
+    filters: [
+      {
+        name: payload.format === 'markdown' ? 'Markdown' : '文本文件',
+        extensions: [ext],
+      },
+    ],
+  });
+
+  if (result.canceled) {
+    return { success: false, canceled: true };
+  }
+
+  try {
+    const dir = path.dirname(result.filePath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const content = payload.format === 'markdown'
+      ? generateMarkdownContent(payload)
+      : generateTxtContent(payload);
+    fs.writeFileSync(result.filePath, content, 'utf-8');
+
+    writeSettings({ lastExportDir: dir });
+
+    return { success: true, filePath: result.filePath };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+function formatExportDate(d) {
+  const y = d.getFullYear();
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const h = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${y}-${mo}-${day}_${h}-${mi}`;
+}
+
+function languageLabel(mode) {
+  switch (mode) {
+    case 'zh-CN': return '中文';
+    case 'en-US': return 'English';
+    case 'mixed': return '中英混合';
+    default: return mode || '未知';
+  }
+}
+
+function formatDuration(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function formatDatetime(isoString) {
+  const d = new Date(isoString);
+  const y = d.getFullYear();
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const h = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${y}-${mo}-${day} ${h}:${mi}`;
+}
+
+function generateMarkdownContent(payload) {
+  const lines = [
+    '# VoiceFlow 语音记录',
+    '',
+    `- 时间：${formatDatetime(payload.createdAt)}`,
+    `- 识别语言：${languageLabel(payload.language)}`,
+    `- 录音时长：${formatDuration(payload.duration || 0)}`,
+    `- 字数：${payload.wordCount || 0}`,
+    '',
+    '## 内容',
+    '',
+    payload.content,
+  ];
+  return lines.join('\n');
+}
+
+function generateTxtContent(payload) {
+  const lines = [
+    'VoiceFlow 语音记录',
+    `时间：${formatDatetime(payload.createdAt)}`,
+    `识别语言：${languageLabel(payload.language)}`,
+    `录音时长：${formatDuration(payload.duration || 0)}`,
+    `字数：${payload.wordCount || 0}`,
+    '',
+    payload.content,
+  ];
+  return lines.join('\n');
+}
 
 // ── App lifecycle ─────────────────────────────────────────────────────
 app.whenReady().then(() => {
