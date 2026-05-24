@@ -138,3 +138,31 @@
 ### 下一步
 - 人工验收 VAD 优化效果（轻声开头、噪声环境、长句识别）
 - 进入 P1 开发：智能标点规则引擎、口语整理
+
+## Day 5
+
+### 已完成
+- 自动化语音识别准确度测试框架：
+  - `tests/data/test-corpus.json`：35 条测试文稿，覆盖 short-zh/short-en/long-zh/mixed-cn-en/digits-terms/noise 六类场景
+  - `tests/utils/metrics.ts`：Levenshtein 编辑距离 CER 计算 + 中英文标点遗漏检测 + 按分类汇总报告
+  - `tests/utils/metrics.test.ts`：14 个单元测试，覆盖边界用例（空字符串、完全相同、完全不同、标点检测）
+  - `vitest.config.ts`：新增 tests/utils/** 测试路径
+- VAD 第二轮优化（环境噪声防护 + 响应速度）：
+  - 初始校准 512ms → 960ms，校准后持续 EMA 自适应更新噪声基线
+  - 语音起始确认：连续 3 帧高于阈值才确认，过滤瞬时噪声（咳嗽、键盘声）
+  - 起始阈值 3.0x → 4.0x 噪声基线，降噪更激进
+  - pre-speech buffer 仅在确认真语音后注入（消除噪声帧混入 ASR）
+  - 静音等待 800ms → 512ms，最小语音 512ms → 320ms，尾部裁剪 256ms → 128ms
+  - 修复帧重叠 bug：onsetBuffer 与 preSpeechBuffer 尾部重叠导致重复字（"周周""我我"）
+- 首轮实测：22/35 条完成，整体平均 CER 11.2%，短句表现优于长句，中英混词是薄弱项
+
+### 问题与调整
+- 环境噪声在录音开始时误触发 VAD → 自适应噪声基线 + onset debounce 解决
+- preSpeechBuffer 无条件注入导致噪声帧进入 ASR → 确认真语音后才注入
+- 帧重叠导致 "周周末""我我们""下下次" → preSpeechBuffer.slice(0, -onsetLen) 去重
+- SenseVoice int8 对中英混词（TypeScript/JSON/API）识别弱 → 模型固有限制，后续 LLM 后处理
+- 响应速度仍有延迟 → ASR 推理耗时为主因，VAD 层面已尽最大努力
+
+### 下一步
+- LLM 后处理纠错（同音字纠正 + 术语还原）
+- 完成全部 35 条测试并生成最终报告
