@@ -208,3 +208,56 @@
 ### 下一步
 - P1-4 场景模式（组合后处理策略）
 - 完成全部 35 条测试并生成最终报告
+
+---
+
+## Day 7
+
+### 已完成
+
+**极简悬浮式语音输入胶囊 UI 改造**
+- 组件重构：新增 VoiceCapsule（主胶囊，状态驱动 UI）、ExpandedPanel（展开面板）、StatusOrb（状态灯）、Waveform（CSS 波形动画）四个核心组件
+- 删除旧组件：Header、VoiceRecorder、TranscriptPanel、ActionBar、HotkeySettings、LLMSettings（功能已迁移到新组件）
+- SettingsPanel 保留并整合：合并原 HotkeySettings + LLMSettings 为统一设置面板，收起在展开面板内
+- 恢复 language 状态字段：LanguageMode 类型（zh-CN/en-US/mixed）、SET_LANGUAGE action、语言选择器在展开面板内
+- 录音计时器：useRef + setInterval 实时计时，停止时冻结显示最终时长
+- Processing 过渡状态：停止录音后 400ms "正在整理…" 人工延迟
+- 胶囊状态机：idle → recording → processing → result / error，每种状态对应不同的 UI
+
+**Electron 无边框透明窗口**
+- `frame: false` + `transparent: true`：去掉 Windows 标题栏和窗口边框，胶囊直接浮在桌面
+- 窗口默认 760×172（仅比胶囊略大），展开面板打开时 IPC 动态调整为 760×560
+- 新增 `set-window-size` IPC 通道（renderer → main），支持 frameless 窗口动态调整大小
+- CSS `-webkit-app-region: drag` / `no-drag`：胶囊区域可拖拽移动窗口，交互元素保证可点击
+- body/html/#root 全部设为 `background: transparent`，消除页面层级矩形感
+
+**胶囊逐句文本显示**
+- `formatCapsuleText()`：前端截断保留最新内容（取末尾 28 字符 + 前置 "…"），替代 CSS text-overflow: ellipsis
+- 录音中实时显示最新识别到的句子（非"正在聆听…"），末尾 "…" 表示仍在识别
+- 文本不换行、不撑开胶囊，JS 字符串省略号始终可见
+
+**展开面板按钮组重构**
+- 操作栏从 2 按钮扩展为 4 按钮：清空 / 复制 / 导出 / 设置，统一风格右对齐
+- 导出按钮：预留占位，点击提示"导出功能将在下一阶段支持"
+- 设置按钮：不再孤立在底部，点击切换设置面板展开/收起，高亮指示当前状态
+- SettingsPanel 改为 `visible` prop 外部控制，移除内部 toggle 按钮
+
+**测试更新**
+- 单元测试：恢复 language 相关 3 个测试用例，总计 65 用例全通过
+- E2E 测试：全部选择器适配胶囊新 class 名，9 用例全通过
+- 新增组件均为纯 UI，无独立单元测试（按规范不需要）
+
+**CSS 全面重写**
+- 全局暗色玻璃拟态主题：CSS 变量统一管理（胶囊宽度/高度/圆角/玻璃材质/阴影/色板）
+- 动画纯 CSS 实现：状态灯呼吸闪烁（orb-breathe）、光环脉冲（orb-ring-pulse）、波形跳动（wave）
+- 语言选择 segmented control 内嵌展开面板、胶囊状态边框光晕、响应式 ≤ 780px 适配
+
+### 问题与调整
+- 初始方案误判"大矩形感"来源于 CSS 容器层 → 实际是 Electron 原生窗口标题栏 + 900×680 大窗口尺寸
+- 固定透明大窗口方案（方案 A）存在透明区域鼠标拦截风险 → 选择 IPC 动态调整窗口尺寸（方案 B）
+- 复制按钮 `--primary` 样式改为设置按钮 → E2E 选择器需同步更新（2 处）
+
+### 下一步
+- 人工验收无边框透明窗口的拖拽、点击、展开面板、逐句文本显示
+- 进入 P1 功能开发（导出功能、场景模式等）
+- 考虑系统托盘图标支持最小化到托盘

@@ -3,16 +3,7 @@ import { installMockSpeechRecognition } from '../mocks/mockSpeechRecognition';
 
 test.describe('P0 VoiceFlow Speech Recognition Flow', () => {
   test.beforeEach(async ({ page }) => {
-    // Inject mock SpeechRecognition before page loads
-    await page.addInitScript(() => {
-      // Import and install mock - we inline since addInitScript runs in browser context
-      const script = document.createElement('script');
-      // The mock is bundled by Playwright, we just need to set up
-    });
-
-    // Install mock via route to replace SpeechRecognition
     await page.addInitScript(`
-      // Inline mock to ensure it's available before app loads
       ${installMockSpeechRecognition.toString()}
       installMockSpeechRecognition();
     `);
@@ -21,25 +12,21 @@ test.describe('P0 VoiceFlow Speech Recognition Flow', () => {
     await page.waitForLoadState('networkidle');
   });
 
-  test('page loads with all required components', async ({ page }) => {
-    // Header
-    await expect(page.locator('.header-title')).toHaveText('VoiceFlow');
-    await expect(page.locator('.header-subtitle')).toHaveText('智能语音输入助手');
+  test('page loads with capsule and record button', async ({ page }) => {
+    // Main capsule exists
+    await expect(page.locator('.voice-capsule')).toBeVisible();
 
-    // Voice recorder button (mock support = true by default)
-    await expect(page.locator('.record-btn')).toBeVisible();
-    await expect(page.locator('.record-btn-text')).toHaveText('开始录音');
+    // Title shows idle state
+    await expect(page.locator('.voice-capsule__title')).toHaveText('点击开始语音输入');
 
-    // Transcript panel (empty state)
-    await expect(page.locator('.transcript-placeholder')).toHaveText('点击录音按钮开始语音输入');
+    // Record button visible
+    await expect(page.locator('.voice-capsule__btn--record')).toBeVisible();
 
-    // Action bar (buttons disabled when empty)
-    await expect(page.locator('.btn-secondary')).toBeDisabled();
-    await expect(page.locator('.btn-primary')).toBeDisabled();
+    // Expanded panel not visible initially
+    await expect(page.locator('.expanded-panel')).not.toBeVisible();
   });
 
-  test('shows unsupported banner when browser lacks SpeechRecognition', async ({ page }) => {
-    // Reload with SpeechRecognition removed
+  test('shows error capsule when browser lacks SpeechRecognition', async ({ page }) => {
     await page.addInitScript(() => {
       delete (window as Record<string, unknown>).SpeechRecognition;
       delete (window as Record<string, unknown>).webkitSpeechRecognition;
@@ -47,91 +34,116 @@ test.describe('P0 VoiceFlow Speech Recognition Flow', () => {
     await page.reload();
     await page.waitForLoadState('networkidle');
 
-    // Should show unsupported banner
-    await expect(page.locator('.unsupported-banner')).toBeVisible();
-    await expect(page.locator('.unsupported-title')).toContainText('浏览器不支持');
+    // Should show error-state capsule
+    await expect(page.locator('.voice-capsule--error')).toBeVisible();
+    await expect(page.locator('.voice-capsule__title')).toContainText('浏览器不支持');
 
-    // Recording button should not exist
-    await expect(page.locator('.record-btn')).not.toBeVisible();
+    // Record button should not exist in error state
+    await expect(page.locator('.voice-capsule__btn--record')).not.toBeVisible();
   });
 
   test('clicking record button starts recording state', async ({ page }) => {
-    await page.locator('.record-btn').click();
+    await page.locator('.voice-capsule__btn--record').click();
 
-    // Button should show recording state
-    await expect(page.locator('.record-btn')).toHaveClass(/recording/);
-    await expect(page.locator('.record-btn-text')).toHaveText('停止录音');
+    // Capsule should be in recording state
+    await expect(page.locator('.voice-capsule--recording')).toBeVisible();
 
-    // Recording indicator should be visible
-    await expect(page.locator('.recording-indicator')).toBeVisible();
+    // Stop button should replace record button
+    await expect(page.locator('.voice-capsule__btn--stop')).toBeVisible();
+
+    // Title shows recording text
+    await expect(page.locator('.voice-capsule__title')).toHaveText('正在聆听…');
+
+    // Timer visible during recording
+    await expect(page.locator('.voice-capsule__timer')).toBeVisible();
   });
 
-  test('mock interim result displays in transcript panel', async ({ page }) => {
-    await page.locator('.record-btn').click();
+  test('transcript appears in expanded panel after recording', async ({ page }) => {
+    // Start recording
+    await page.locator('.voice-capsule__btn--record').click();
 
-    // Simulate interim result
+    // Simulate final speech result
     await page.evaluate(() => {
-      window.__mockSpeech.__simulateInterim('我今天');
+      window.__mockSpeech.__simulateFinal('我今天想去吃饭');
     });
 
-    // Transcript panel should show interim text
-    await expect(page.locator('.transcript-text')).toContainText('我今天');
+    // Stop recording
+    await page.locator('.voice-capsule__btn--stop').click();
+
+    // Wait for processing to finish (400ms + buffer)
+    await page.waitForTimeout(600);
+
+    // Capsule should show result summary
+    await expect(page.locator('.voice-capsule--result')).toBeVisible();
+
+    // Click capsule title area to expand
+    await page.locator('.voice-capsule__content').click();
+
+    // Expanded panel should show the transcript
+    await expect(page.locator('.expanded-panel')).toBeVisible();
+    await expect(page.locator('.expanded-panel__final')).toContainText('我今天想去吃饭');
   });
 
   test('mock final result accumulates without duplication', async ({ page }) => {
-    await page.locator('.record-btn').click();
+    await page.locator('.voice-capsule__btn--record').click();
 
-    // Simulate interim then final
+    // Simulate two utterances
     await page.evaluate(() => {
-      window.__mockSpeech.__simulateInterim('我今天想');
       window.__mockSpeech.__simulateFinal('我今天想');
-    });
-
-    // Should show the text exactly once (not duplicated)
-    const text = await page.locator('.transcript-text').textContent();
-
-    // Simulate another utterance
-    await page.evaluate(() => {
-      window.__mockSpeech.__simulateInterim('去吃饭');
       window.__mockSpeech.__simulateFinal('去吃饭');
     });
 
-    const fullText = await page.locator('.transcript-text').textContent();
-    // Should contain both utterances without duplication
+    // Stop recording
+    await page.locator('.voice-capsule__btn--stop').click();
+    await page.waitForTimeout(600);
+
+    // Open expanded panel
+    await page.locator('.voice-capsule__content').click();
+
+    const fullText = await page.locator('.expanded-panel__final').textContent();
     expect(fullText).toContain('我今天想去吃饭');
-    // Should NOT show "我今天想我今天想" (duplication)
+    // Should NOT show duplication
+    expect(fullText).not.toContain('我今天想我今天想');
   });
 
   test('clear button clears transcript and shows status message', async ({ page }) => {
-    // First get some text into transcript
-    await page.locator('.record-btn').click();
+    await page.locator('.voice-capsule__btn--record').click();
     await page.evaluate(() => {
       window.__mockSpeech.__simulateFinal('test content');
     });
+    await page.locator('.voice-capsule__btn--stop').click();
+    await page.waitForTimeout(600);
 
-    // Verify text is there
-    await expect(page.locator('.transcript-text')).toBeVisible();
+    // Open expanded panel
+    await page.locator('.voice-capsule__content').click();
+    await expect(page.locator('.expanded-panel__final')).toBeVisible();
 
     // Click clear
-    await page.locator('.btn-secondary').click();
+    await page.locator('.expanded-panel__action-btn').first().click();
 
     // Placeholder should return
-    await expect(page.locator('.transcript-placeholder')).toBeVisible();
+    await expect(page.locator('.expanded-panel__placeholder')).toBeVisible();
 
     // Status message
     await expect(page.locator('.status-banner')).toContainText('已清空');
   });
 
   test('copy button copies transcript to clipboard', async ({ page }) => {
-    await page.locator('.record-btn').click();
+    await page.locator('.voice-capsule__btn--record').click();
     await page.evaluate(() => {
       window.__mockSpeech.__simulateFinal('copy me');
     });
+    await page.locator('.voice-capsule__btn--stop').click();
+    await page.waitForTimeout(600);
 
-    // Grant clipboard permission (Playwright's chromium supports this)
+    // Open expanded panel
+    await page.locator('.voice-capsule__content').click();
+
+    // Grant clipboard permission
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 
-    await page.locator('.btn-primary').click();
+    // Click copy (second action btn)
+    await page.locator('.expanded-panel__action-btn').nth(1).click();
 
     // Check status message
     await expect(page.locator('.status-banner')).toContainText('已复制到剪贴板');
@@ -141,17 +153,27 @@ test.describe('P0 VoiceFlow Speech Recognition Flow', () => {
     expect(clipboardText).toContain('copy me');
   });
 
-  test('clear and copy buttons are disabled when transcript is empty', async ({ page }) => {
-    await expect(page.locator('.btn-secondary')).toBeDisabled();
-    await expect(page.locator('.btn-primary')).toBeDisabled();
+  test('action buttons in expanded panel are disabled when empty', async ({ page }) => {
+    // Open expanded panel (idle state)
+    await page.locator('.voice-capsule__content').click();
+    await expect(page.locator('.expanded-panel')).toBeVisible();
+
+    // Copy button should be disabled (no transcript)
+    await expect(page.locator('.expanded-panel__action-btn').first()).toBeDisabled();
+    await expect(page.locator('.expanded-panel__action-btn').nth(1)).toBeDisabled();
   });
 
   test('status message auto-dismisses after 2 seconds', async ({ page }) => {
-    await page.locator('.record-btn').click();
+    await page.locator('.voice-capsule__btn--record').click();
     await page.evaluate(() => {
       window.__mockSpeech.__simulateFinal('test');
     });
-    await page.locator('.btn-secondary').click();
+    await page.locator('.voice-capsule__btn--stop').click();
+    await page.waitForTimeout(600);
+
+    // Open expanded panel and click clear
+    await page.locator('.voice-capsule__content').click();
+    await page.locator('.expanded-panel__action-btn').first().click();
 
     // Should appear
     await expect(page.locator('.status-banner')).toBeVisible();
