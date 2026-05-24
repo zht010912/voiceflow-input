@@ -235,72 +235,23 @@ body {
   color: #b91c1c;
 }
 
-/* === Language Selector === */
-.language-selector {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.language-label {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--color-text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.language-tabs {
-  display: flex;
-  gap: 0;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-
-.language-tab {
-  flex: 1;
-  padding: 10px 12px;
-  border: none;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: 0.9rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  font-family: inherit;
-}
-
-.language-tab:not(:last-child) {
-  border-right: 1px solid var(--color-border);
-}
-
-.language-tab:hover:not(.disabled):not(.active) {
-  background: var(--color-bg);
-}
-
-.language-tab.active {
-  background: var(--color-primary);
-  color: #fff;
-}
-
-.language-tab.disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 /* === Transcript Panel === */
 .transcript-panel {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: 20px;
-  min-height: 200px;
-  max-height: 420px;
+  width: fit-content;
+  min-width: 200px;
+  max-width: 100%;
   overflow-y: auto;
   line-height: 1.8;
   font-size: 1rem;
+  box-sizing: border-box;
+}
+
+.transcript-panel:has(.transcript-placeholder) {
+  width: 100%;
 }
 
 .transcript-text {
@@ -559,11 +510,6 @@ body {
 .llm-save-btn {
   padding: 6px 16px;
   font-size: 0.85rem;
-}
-
-.llm-env-btn {
-  padding: 6px 14px;
-  font-size: 0.8rem;
 }
 
 .llm-saved {

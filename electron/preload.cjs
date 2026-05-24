@@ -27,5 +27,4 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Env config (read/write .env file for LLM API keys)
   readEnvConfig: () => ipcRenderer.invoke('read-env-config'),
   writeEnvConfig: (key, value) => ipcRenderer.invoke('write-env-config', key, value),
-  openEnvFile: () => ipcRenderer.invoke('open-env-file'),
 });

@@ -1,25 +1,10 @@
 import { useEffect, useRef, useCallback } from 'react';
 import useSpeechRecognition from '@/hooks/useSpeechRecognition';
-import { useAppState, useAppDispatch } from '@/context/AppContext';
-
-const LANGUAGE_CODES: Record<string, string> = {
-  'zh-CN': 'zh-CN',
-  'en-US': 'en-US',
-  mixed: 'zh-CN',
-};
+import { useAppDispatch } from '@/context/AppContext';
 
 export default function VoiceRecorder() {
-  const { language } = useAppState();
   const dispatch = useAppDispatch();
-  const {
-    finalTranscript,
-    interimTranscript,
-    isListening,
-    isSupported,
-    error,
-    startListening,
-    stopListening,
-  } = useSpeechRecognition();
+  const { isListening, isSupported, error, finalTranscript, interimTranscript, startListening, stopListening } = useSpeechRecognition();
 
   const prevFinalRef = useRef('');
   const prevListeningRef = useRef(false);
@@ -65,12 +50,9 @@ export default function VoiceRecorder() {
     if (isListening) {
       stopListening();
     } else {
-      startListening(LANGUAGE_CODES[language] || 'zh-CN');
+      startListening();
     }
-  }, [isListening, language, startListening, stopListening]);
-
-  // When language changes while NOT recording, we don't need to do anything
-  // The new language will be picked up on next startListening call
+  }, [isListening, startListening, stopListening]);
 
   if (!isSupported) {
     return (
