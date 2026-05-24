@@ -3,46 +3,54 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 
-const MODEL_URL =
+const ASR_MODEL_URL =
   'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2';
 
+const VAD_MODEL_URL =
+  'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx';
+
 const VENDOR_DIR = path.join(__dirname, '..', 'vendor', 'sherpa-onnx');
-const MODEL_DIR = path.join(VENDOR_DIR, 'sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17');
-const TARBALL = path.join(VENDOR_DIR, 'model.tar.bz2');
+const ASR_MODEL_DIR = path.join(VENDOR_DIR, 'sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17');
+const ASR_TARBALL = path.join(VENDOR_DIR, 'model.tar.bz2');
+const VAD_MODEL_PATH = path.join(VENDOR_DIR, 'silero_vad.onnx');
+
+function downloadFile(url, dest, label) {
+  console.log(`[VoiceFlow] Downloading ${label}...`);
+  try {
+    execSync(`curl -SL -o "${dest}" "${url}"`, { stdio: 'inherit' });
+  } catch {
+    console.error(`[VoiceFlow] Failed to download ${label}. Check network connection.`);
+    process.exit(1);
+  }
+}
 
 function main() {
-  if (fs.existsSync(path.join(MODEL_DIR, 'model.int8.onnx'))) {
-    console.log('[VoiceFlow] ASR model already exists, skipping download.');
-    return;
-  }
-
-  console.log('[VoiceFlow] Downloading SenseVoice ASR model (155MB)...');
   fs.mkdirSync(VENDOR_DIR, { recursive: true });
 
-  // Use curl for reliability and progress display
-  try {
-    execSync(`curl -SL -o "${TARBALL}" "${MODEL_URL}"`, {
-      stdio: 'inherit',
-      cwd: VENDOR_DIR,
-    });
-  } catch {
-    console.error('[VoiceFlow] Failed to download model. Check network connection.');
-    process.exit(1);
+  // SenseVoice ASR model
+  if (fs.existsSync(path.join(ASR_MODEL_DIR, 'model.int8.onnx'))) {
+    console.log('[VoiceFlow] ASR model already exists, skipping download.');
+  } else {
+    downloadFile(ASR_MODEL_URL, ASR_TARBALL, 'SenseVoice ASR model (155MB)');
+
+    console.log('[VoiceFlow] Extracting ASR model...');
+    try {
+      execSync(`tar xvf "${ASR_TARBALL}"`, { stdio: 'inherit', cwd: VENDOR_DIR });
+      fs.unlinkSync(ASR_TARBALL);
+    } catch {
+      console.error('[VoiceFlow] Failed to extract ASR model.');
+      process.exit(1);
+    }
   }
 
-  console.log('[VoiceFlow] Extracting model...');
-  try {
-    execSync(`tar xvf "${TARBALL}"`, {
-      stdio: 'inherit',
-      cwd: VENDOR_DIR,
-    });
-    fs.unlinkSync(TARBALL);
-  } catch {
-    console.error('[VoiceFlow] Failed to extract model.');
-    process.exit(1);
+  // Silero VAD model
+  if (fs.existsSync(VAD_MODEL_PATH)) {
+    console.log('[VoiceFlow] VAD model already exists, skipping download.');
+  } else {
+    downloadFile(VAD_MODEL_URL, VAD_MODEL_PATH, 'Silero VAD model (629KB)');
   }
 
-  console.log('[VoiceFlow] ASR model setup complete.');
+  console.log('[VoiceFlow] All models ready.');
 }
 
 main();
