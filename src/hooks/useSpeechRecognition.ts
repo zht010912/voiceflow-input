@@ -17,7 +17,9 @@ interface SpeechRecognitionActions {
 
 const SAMPLE_RATE = 16000;
 const FRAME_SIZE = 512;
-const SPEECH_THRESHOLD = 0.02;
+const MIN_SPEECH_THRESHOLD = 0.010;
+const THRESHOLD_MULTIPLIER = 3;
+const CALIBRATION_FRAMES = 16;
 const SILENCE_CUT_FRAMES = 25;
 const MIN_SPEECH_FRAMES = 8;
 
@@ -103,6 +105,9 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
       const source = audioCtx.createMediaStreamSource(stream);
       const processor = audioCtx.createScriptProcessor(FRAME_SIZE, 1, 1);
 
+      const noiseSamples: number[] = [];
+      let speechThreshold = MIN_SPEECH_THRESHOLD;
+      let calibrated = false;
       const segmentChunks: Float32Array[] = [];
       let silenceCounter = 0;
       let speechFrames = 0;
@@ -116,7 +121,17 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
         const frame = new Float32Array(input);
         const rms = computeRMS(frame);
 
-        if (rms > SPEECH_THRESHOLD) {
+        if (!calibrated) {
+          noiseSamples.push(rms);
+          if (noiseSamples.length >= CALIBRATION_FRAMES) {
+            const noiseFloor = noiseSamples.reduce((a, b) => a + b, 0) / noiseSamples.length;
+            speechThreshold = Math.max(noiseFloor * THRESHOLD_MULTIPLIER, MIN_SPEECH_THRESHOLD);
+            calibrated = true;
+          }
+          return;
+        }
+
+        if (rms > speechThreshold) {
           if (!isSpeaking) {
             isSpeaking = true;
             segmentChunks.length = 0;
