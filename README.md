@@ -2,9 +2,9 @@
 
 ## 项目简介
 
-VoiceFlow 是一个面向多场景文本输入的智能语音输入助手，支持中文、英文及中英混合语音输入。项目围绕"提升文本输入效率"这一核心目标，提供实时语音转写、智能标点、口语化表达整理、热词词库修正、场景化文本生成和效率统计等能力，帮助用户在学习笔记、会议记录、办公写作、内容创作和求职表达等场景中降低打字成本。
+VoiceFlow 是一个面向多场景文本输入的智能语音输入助手，支持中文、英文及中英混合语音输入。项目围绕"提升文本输入效率"这一核心目标，提供实时语音转写、VAD 自动分句、智能标点、口语化表达整理、热词词库修正、场景化文本生成和效率统计等能力。
 
-本次比赛版本采用 Electron 桌面端应用，提供完整的本地语音输入体验，后续可扩展为 Web 版、浏览器插件、移动端输入辅助工具或系统级输入法插件。
+本次比赛版本采用 Electron 桌面端应用，搭载 sherpa-onnx 离线语音识别引擎 + SenseVoice 多语言模型，无需联网即可运行。后续可扩展为 Web 版、浏览器插件、移动端输入辅助工具或系统级输入法插件。
 
 ## 作品背景与用户痛点
 
@@ -12,13 +12,15 @@ VoiceFlow 是一个面向多场景文本输入的智能语音输入助手，支�
 
 ## 核心功能
 
-- **实时语音转写**：基于 Electron 内置 Chromium 的 Web Speech API，本地化语音识别
-- **智能标点**：自动为识别文本添加标点符号
-- **口语整理**：自动去除语气词、重复表达
-- **热词修正**：支持自定义专业术语词库，自动替换修正
-- **场景模式**：通用输入 / 学习笔记 / 会议纪要 / 面试表达
-- **效率统计**：实时统计输入字数、录音时长、输入速度和节省时间
-- **历史记录**：转录历史回顾与复用
+- **离线语音识别**：基于 sherpa-onnx + SenseVoice 模型，支持中/英/日/韩/粤 5 语言离线识别
+- **VAD 自动分句**：实时检测停顿，自动切句并逐句上屏，无需手动控制录音起止
+- **F9 全局热键**：系统级快捷键一键启停录音，不打断当前工作流
+- **直接键入**：识别文本自动键入当前活跃应用（剪贴板 + Ctrl+V）
+- **智能标点**：SenseVoice 内置 ITN 标点还原，自动添加标点符号
+- **语言自动检测**：SenseVoice 自动识别语种，无需手动切换
+- **导出 Markdown / TXT**：转录文本导出为文件，含时间/语言/时长/字数元信息
+- **玻璃拟态胶囊 UI**：无边框透明窗口，动态尺寸适配，全局半透明玻璃质感
+- **LLM 智能整理**：可选 LLM 后处理（口语化整理、标点优化），需配置 API Key
 
 ## 技术架构
 
@@ -27,9 +29,11 @@ VoiceFlow 是一个面向多场景文本输入的智能语音输入助手，支�
 | 桌面端框架 | Electron |
 | 前端框架 | React 18 + TypeScript 5 |
 | 构建工具 | Vite 5 |
-| 语音识别 | Web Speech API（Chromium 内核原生支持） |
+| 语音识别 | sherpa-onnx SenseVoice 离线 ASR（155MB 模型） |
+| VAD 分句 | RMS 能量检测 + 自适应阈值（渲染进程） |
+| Web fallback | Web Speech API（仅限 Chrome/Edge） |
 | 状态管理 | React Context + useReducer |
-| 持久化存储 | localStorage |
+| 持久化存储 | localStorage + settings.json |
 | 样式方案 | CSS Variables |
 | 打包分发 | electron-builder |
 
@@ -41,35 +45,39 @@ MVP 在无后端、无 API Key 的情况下完全可运行。LLM 智能整理作
 # 安装依赖
 npm install
 
-# 启动开发服务器
+# 下载离线 ASR 模型（首次必执行，155MB）
+npm run setup
+
+# Web 开发模式（使用 Web Speech API fallback）
 npm run dev
+
+# Electron 桌面端运行（使用 sherpa-onnx 离线 ASR）
+npm run electron:dev
 
 # 类型检查
 npm run typecheck
 
 # 生产构建
 npm run build
-```
 
-> 语音识别功能需要浏览器支持 Web Speech API，建议使用 Chrome 或 Edge。开发时 localhost 自动享有麦克风权限。
-
-## 桌面端运行
-
-```bash
-# 安装依赖
-npm install
-
-# 开发模式（浏览器中调试）
-npm run dev
-
-# 桌面端运行
-npm run electron:dev
-
-# 打包为可执行文件
+# Electron 打包
 npm run electron:build
 ```
 
-> 语音识别功能需要 Chromium 内核支持，Electron 内置该能力。
+> Electron 模式使用 sherpa-onnx 离线 ASR 引擎，无需联网。Web 开发模式使用浏览器内置 Web Speech API，建议使用 Chrome 或 Edge。
+
+## 测试
+
+```bash
+# 单元测试（Vitest）
+npm run test:run
+
+# E2E 测试（Playwright + Mock）
+npm run test:e2e
+
+# 全量测试
+npm run test:all
+```
 
 ## Demo 视频
 
@@ -79,26 +87,42 @@ npm run electron:build
 
 ```
 voiceflow-input/
+├── electron/
+│   ├── main.cjs         # Electron 主进程（窗口 + ASR 引擎 + IPC）
+│   └── preload.cjs      # IPC 桥接（contextBridge）
 ├── src/
-│   ├── components/   # UI 组件
-│   ├── hooks/        # 自定义 Hook
-│   ├── context/      # 全局状态管理
-│   ├── services/     # 业务逻辑
-│   ├── types/        # 类型定义
-│   └── styles/       # 样式
-├── docs/             # 项目文档
-└── CLAUDE.md         # 开发上下文
+│   ├── components/      # UI 组件
+│   ├── hooks/           # 自定义 Hook（useSpeechRecognition）
+│   ├── context/         # 全局状态管理
+│   ├── services/        # 业务逻辑
+│   ├── types/           # 类型定义
+│   └── styles/          # 样式
+├── vendor/
+│   └── sherpa-onnx/     # ASR/VAD 模型（不入 git，npm run setup 下载）
+├── scripts/
+│   └── download-model.cjs  # 模型下载脚本
+├── tests/
+│   ├── unit/            # Vitest 单元测试
+│   ├── e2e/             # Playwright E2E 测试
+│   └── manual/          # 人工验收清单
+├── docs/                # 项目文档
+└── CLAUDE.md            # 开发上下文
 ```
 
 ## 第三方依赖
 
 | 依赖 | 用途 | 协议 |
 |------|------|------|
-| react | UI 框架 | MIT |
-| react-dom | DOM 渲染 | MIT |
+| electron | 桌面端框架 | MIT |
+| react / react-dom | UI 框架 | MIT |
 | typescript | 类型系统 | Apache 2.0 |
 | vite | 构建工具 | MIT |
 | @vitejs/plugin-react | Vite React 插件 | MIT |
+| sherpa-onnx | 离线 ASR/VAD 引擎 | Apache 2.0 |
+| electron-builder | 桌面端打包 | MIT |
+| vitest | 单元测试 | MIT |
+| playwright | E2E 测试 | Apache 2.0 |
+| @testing-library/react | 测试工具 | MIT |
 
 ## AI 辅助开发说明
 
@@ -109,5 +133,5 @@ voiceflow-input/
 - 浏览器插件（网页文本框直接语音输入）
 - 移动端输入辅助组件
 - 系统级输入法插件
-- 多语言实时翻译
-- 离线语音识别（本地模型）
+- LLM 智能整理（口语化处理、摘要生成）
+- 热词词库可视化管理

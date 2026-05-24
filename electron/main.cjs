@@ -1,9 +1,11 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, nativeImage, dialog } = require('electron');
+const { execSync } = require('child_process');
 const path = require('path');
+const fs = require('fs');
 
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
 
-// ASR state
+// ── ASR state ─────────────────────────────────────────────────────────
 let recognizer = null;
 let asrReady = false;
 
@@ -33,13 +35,22 @@ function initASR() {
   }
 }
 
+// ── Window ────────────────────────────────────────────────────────────
+let mainWindow = null;
+
 function createWindow() {
-  const win = new BrowserWindow({
-    width: 900,
-    height: 680,
-    minWidth: 600,
-    minHeight: 400,
-    title: 'VoiceFlow｜智能语音输入助手',
+  mainWindow = new BrowserWindow({
+    width: 760,
+    height: 172,
+    minWidth: 360,
+    minHeight: 140,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    autoHideMenuBar: true,
+    resizable: false,
+    skipTaskbar: false,
+    title: 'VoiceFlow',
     icon: path.join(__dirname, '../public/icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -49,13 +60,60 @@ function createWindow() {
   });
 
   if (DEV_URL) {
-    win.loadURL(DEV_URL);
+    mainWindow.loadURL(DEV_URL);
   } else {
-    win.loadFile(path.join(__dirname, '../dist/index.html'));
+    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
   }
 }
 
-// IPC: transcribe audio
+// ── Red dot overlay icon (16x16) ──────────────────────────────────────
+function createRedDotIcon() {
+  const size = 16;
+  const buf = Buffer.alloc(size * size * 4, 0);
+  const cx = 7.5, cy = 7.5, r = 6.5;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = x - cx, dy = y - cy;
+      if (Math.sqrt(dx * dx + dy * dy) <= r) {
+        const idx = (y * size + x) * 4;
+        buf[idx] = 239;     // R
+        buf[idx + 1] = 68;  // G
+        buf[idx + 2] = 68;  // B
+        buf[idx + 3] = 255; // A
+      }
+    }
+  }
+
+  return nativeImage.createFromBuffer(buf, { width: size, height: size });
+}
+
+const redDotIcon = createRedDotIcon();
+
+// ── Global hotkey ─────────────────────────────────────────────────────
+let currentHotkey = 'F9';
+
+function registerHotkey(hotkey) {
+  try {
+    globalShortcut.register(hotkey, () => {
+      if (mainWindow) {
+        mainWindow.webContents.send('f9-pressed');
+      }
+    });
+    currentHotkey = hotkey;
+    console.log(`[VoiceFlow] Hotkey ${hotkey} registered`);
+  } catch (err) {
+    console.error(`[VoiceFlow] Failed to register hotkey ${hotkey}:`, err.message);
+  }
+}
+
+function unregisterCurrentHotkey() {
+  try {
+    globalShortcut.unregister(currentHotkey);
+  } catch { /* ignore */ }
+}
+
+// ── IPC: ASR ──────────────────────────────────────────────────────────
 ipcMain.handle('transcribe-audio', async (_event, sampleRate, samples) => {
   if (!asrReady || !recognizer) {
     throw new Error('ASR engine not ready');
@@ -70,14 +128,261 @@ ipcMain.handle('transcribe-audio', async (_event, sampleRate, samples) => {
   return text;
 });
 
-// IPC: check ASR status
 ipcMain.handle('get-asr-status', async () => {
   return { ready: asrReady };
 });
 
+// ── IPC: Type text into active window ─────────────────────────────────
+ipcMain.handle('type-text', async (_event, text, replaceLength = 0) => {
+  if (!text) return;
+
+  const prev = clipboard.readText();
+  clipboard.writeText(text);
+
+  try {
+    let keys = '';
+    if (replaceLength > 0) {
+      keys += `{BACKSPACE ${replaceLength}}`;
+    }
+    keys += '^v';
+    const ps = `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys}')`;
+    execSync(`powershell -NoProfile -Command "${ps}"`, { timeout: 3000 });
+  } catch (err) {
+    console.error('[VoiceFlow] SendKeys failed:', err.message);
+  }
+
+  setTimeout(() => {
+    clipboard.writeText(prev);
+  }, 150);
+});
+
+// ── IPC: Recording state → overlay icon ───────────────────────────────
+ipcMain.on('recording-state-changed', (_event, isRecording) => {
+  if (!mainWindow) return;
+  if (isRecording) {
+    mainWindow.setOverlayIcon(redDotIcon, '录音中');
+  } else {
+    mainWindow.setOverlayIcon(null, '');
+  }
+});
+
+// ── IPC: Hotkey config ────────────────────────────────────────────────
+ipcMain.handle('set-hotkey', async (_event, hotkey) => {
+  unregisterCurrentHotkey();
+  registerHotkey(hotkey);
+  return currentHotkey;
+});
+
+ipcMain.handle('get-hotkey', async () => {
+  return currentHotkey;
+});
+
+// ── IPC: Window size ──────────────────────────────────────────────────
+ipcMain.handle('set-window-size', async (_event, width, height) => {
+  if (mainWindow) {
+    mainWindow.setSize(width, height);
+  }
+});
+
+// ── IPC: Quit app ──────────────────────────────────────────────────────
+ipcMain.handle('quit-app', async () => {
+  app.quit();
+});
+
+// ── IPC: Env config ────────────────────────────────────────────────────
+const ENV_PATH = path.join(__dirname, '..', '.env');
+const ENV_KEY_PREFIX = 'VITE_LLM_';
+
+function parseEnvFile(content) {
+  const result = {};
+  for (const line of content.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx < 0) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    const value = trimmed.slice(eqIdx + 1).trim();
+    if (key.startsWith(ENV_KEY_PREFIX)) {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+ipcMain.handle('read-env-config', async () => {
+  try {
+    if (!fs.existsSync(ENV_PATH)) return {};
+    const content = fs.readFileSync(ENV_PATH, 'utf-8');
+    return parseEnvFile(content);
+  } catch (err) {
+    console.error('[VoiceFlow] Failed to read .env:', err.message);
+    return {};
+  }
+});
+
+ipcMain.handle('write-env-config', async (_event, key, value) => {
+  try {
+    let lines = [];
+    if (fs.existsSync(ENV_PATH)) {
+      lines = fs.readFileSync(ENV_PATH, 'utf-8').split(/\r?\n/);
+    }
+    let found = false;
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].trimStart().startsWith(key + '=')) {
+        lines[i] = key + '=' + value;
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      lines.push('');
+      lines.push(key + '=' + value);
+    }
+    fs.writeFileSync(ENV_PATH, lines.join('\n'), 'utf-8');
+  } catch (err) {
+    console.error('[VoiceFlow] Failed to write .env:', err.message);
+    throw err;
+  }
+});
+
+// ── IPC: Export settings (settings.json in userData) ──────────────────
+const SETTINGS_PATH = path.join(app.getPath('userData'), 'settings.json');
+
+function readSettings() {
+  try {
+    if (!fs.existsSync(SETTINGS_PATH)) return {};
+    return JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf-8'));
+  } catch { return {}; }
+}
+
+function writeSettings(partial) {
+  const current = readSettings();
+  const merged = { ...current, ...partial };
+  fs.writeFileSync(SETTINGS_PATH, JSON.stringify(merged, null, 2), 'utf-8');
+}
+
+ipcMain.handle('get-export-settings', async () => {
+  return readSettings();
+});
+
+ipcMain.handle('export-transcript', async (_event, payload) => {
+  if (!payload || !payload.content) {
+    return { success: false, error: '内容为空' };
+  }
+
+  const settings = readSettings();
+  const defaultDir = settings.lastExportDir
+    || path.join(app.getPath('documents'), 'VoiceFlow');
+
+  const ext = payload.format === 'markdown' ? 'md' : 'txt';
+  const dateStr = formatExportDate(new Date());
+  const defaultName = `VoiceFlow_${dateStr}.${ext}`;
+
+  const result = await dialog.showSaveDialog({
+    title: '导出语音记录',
+    defaultPath: path.join(defaultDir, defaultName),
+    filters: [
+      {
+        name: payload.format === 'markdown' ? 'Markdown' : '文本文件',
+        extensions: [ext],
+      },
+    ],
+  });
+
+  if (result.canceled) {
+    return { success: false, canceled: true };
+  }
+
+  try {
+    const dir = path.dirname(result.filePath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const content = payload.format === 'markdown'
+      ? generateMarkdownContent(payload)
+      : generateTxtContent(payload);
+    fs.writeFileSync(result.filePath, content, 'utf-8');
+
+    writeSettings({ lastExportDir: dir });
+
+    return { success: true, filePath: result.filePath };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+function formatExportDate(d) {
+  const y = d.getFullYear();
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const h = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${y}-${mo}-${day}_${h}-${mi}`;
+}
+
+function languageLabel(mode) {
+  switch (mode) {
+    case 'zh-CN': return '中文';
+    case 'en-US': return 'English';
+    case 'mixed': return '中英混合';
+    default: return mode || '未知';
+  }
+}
+
+function formatDuration(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function formatDatetime(isoString) {
+  const d = new Date(isoString);
+  const y = d.getFullYear();
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const h = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${y}-${mo}-${day} ${h}:${mi}`;
+}
+
+function generateMarkdownContent(payload) {
+  const lines = [
+    '# VoiceFlow 语音记录',
+    '',
+    `- 时间：${formatDatetime(payload.createdAt)}`,
+    `- 识别语言：${languageLabel(payload.language)}`,
+    `- 录音时长：${formatDuration(payload.duration || 0)}`,
+    `- 字数：${payload.wordCount || 0}`,
+    '',
+    '## 内容',
+    '',
+    payload.content,
+  ];
+  return lines.join('\n');
+}
+
+function generateTxtContent(payload) {
+  const lines = [
+    'VoiceFlow 语音记录',
+    `时间：${formatDatetime(payload.createdAt)}`,
+    `识别语言：${languageLabel(payload.language)}`,
+    `录音时长：${formatDuration(payload.duration || 0)}`,
+    `字数：${payload.wordCount || 0}`,
+    '',
+    payload.content,
+  ];
+  return lines.join('\n');
+}
+
+// ── App lifecycle ─────────────────────────────────────────────────────
 app.whenReady().then(() => {
   initASR();
   createWindow();
+  registerHotkey('F9');
+});
+
+app.on('will-quit', () => {
+  unregisterCurrentHotkey();
 });
 
 app.on('window-all-closed', () => {

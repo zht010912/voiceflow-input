@@ -9,6 +9,7 @@ export const initialState: AppState = {
   isSupported: true,
   error: null,
   statusMessage: null,
+  duration: 0,
 };
 
 export function appReducer(state: AppState, action: AppAction): AppState {
@@ -31,6 +32,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return { ...state, statusMessage: action.payload };
     case 'CLEAR_STATUS_MESSAGE':
       return { ...state, statusMessage: null };
+    case 'SET_DURATION':
+      return { ...state, duration: action.payload };
     case 'CLEAR_TRANSCRIPT':
       return { ...state, transcript: '', interimTranscript: '' };
     case 'RESET':

@@ -25,7 +25,7 @@ Electron | React 18 | Vite 5 | TypeScript 5 | sherpa-onnx (离线 ASR) | CSS Var
   - 主进程（main.cjs）：sherpa-onnx SenseVoice 模型加载 + ASR 推理 + IPC 服务
   - 渲染进程（React）：getUserMedia 音频采集 + UI 交互
   - 通信：IPC（ipcMain.handle / ipcRenderer.invoke），音频数据以 ArrayBuffer 传输
-- 识别模式：push-to-talk（点击开始录音 → 点击停止 → 离线识别 → 返回完整文本）
+- 识别模式：VAD 实时分句（点击开始录音 → 说话中 VAD 自动检测停顿切句 → 逐句离线识别上屏 → 点击停止结束）
 - SenseVoice 模型自动检测语言，无需手动切换（zh/en/ja/ko/yue）
 
 ## 目录结构
@@ -92,3 +92,125 @@ scripts/
 12. 不允许跳过 L2/L3 直接进入下一阶段
 13. 不允许在测试失败的情况下声明功能完成
 14. 不允许用 typecheck 通过替代功能验收
+
+## 标准作业流程 (SOP)
+
+每次功能开发完成后，按以下步骤执行。**必须逐环节执行，不得跳过。**
+
+### 环节 0：准备工作
+
+- 确保在 `dev` 分支上切出 feature 分支：
+  ```bash
+  git checkout dev
+  git pull origin dev   # 如果网络不通，用 gh auth setup-git 后再试
+  git checkout -b feature/<功能名>
+  ```
+
+### 环节 1：静态检查 + 测试
+
+```bash
+npx tsc --noEmit                # L1 类型检查，必须零错误
+npm run test:run                # L2 单元测试，必须全部通过
+```
+
+两项均通过后才能进入下一环节。
+
+### 环节 2：更新文档
+
+更新以下文件（按实际改动范围选择）：
+
+| 文件 | 何时更新 |
+|------|----------|
+| `docs/development-log.md` | **每次必更新**：按 Day N 格式追加，写清楚已完成、问题与调整、下一步 |
+| `docs/project-highlights.md` | 遇到技术挑战、架构决策、创新方案时追加 |
+| `CLAUDE.md` | 项目规则或流程变化时更新 |
+| `README.md` | 影响用户使用方式时更新 |
+
+### 环节 3：提交
+
+**⚠️ 提交前必须经用户确认，不得擅自 commit。**
+
+```bash
+# 按变更范围逐文件 add，不使用 git add . 或 git add -A
+git add <具体文件1> <具体文件2> ...
+
+# 语义化 commit message
+git commit -m "feat: <简短描述>"
+```
+
+commit 类型：`feat` 新功能 | `fix` 修 bug | `docs` 文档 | `refactor` 重构 | `chore` 杂项 | `perf` 性能
+
+### 环节 4：推送
+
+**重要**：国内网络直连 GitHub HTTPS 会被墙，必须用 gh CLI 认证通道。
+
+**Push 经验总结**：
+- `github.com:443` 在国内间歇性被阻断（ICMP ping 可通但 TCP 不通）
+- `api.github.com` 通常可通（gh CLI 的 API 调用走此端点）
+- **推送前先 ping github.com 确认连通性**，ping 不通时不要反复重试 push
+- 连通时：`gh auth setup-git` → `git push` 一条命令即可
+- 不连通时：HTTPS/SSH 均不可用，等网络恢复或使用 VPN/代理
+
+```bash
+# 每次 push 前先执行（一次配置，会话内有效）
+"/c/Program Files/GitHub CLI/gh.exe" auth setup-git
+
+# 推送分支
+git push -u origin feature/<功能名>
+```
+
+gh CLI 位于 `C:/Program Files/GitHub CLI/gh.exe`，bash 环境中不在 PATH，需用完整路径调用。
+
+### 环节 5：创建 PR
+
+```bash
+"/c/Program Files/GitHub CLI/gh.exe" pr create \
+  --base dev \
+  --head feature/<功能名> \
+  --title "feat: <简短标题>" \
+  --body "$(cat <<'EOF'
+## 改动
+- <改动1>
+- <改动2>
+
+## 验证
+- typecheck 通过
+- N 个单元测试全过
+- <其他验证>
+EOF
+)"
+```
+
+PR 创建后会输出 URL，告知用户 review 并 merge。
+
+### 环节 6：收尾（用户 merge PR 后）
+
+```bash
+# 1. 切回 dev 并拉取最新
+git checkout dev
+git pull origin dev
+
+# 2. 删除本地 feature 分支
+git branch -d feature/<功能名>
+
+# 3. 删除远程 feature 分支（用 gh API，因为 git push --delete 走 HTTPS 会超时）
+"/c/Program Files/GitHub CLI/gh.exe" api -X DELETE "repos/zxl739563-collab/voiceflow-input/git/refs/heads/feature/<功能名>"
+
+# 4. 清理本地缓存的远程分支引用
+git update-ref -d refs/remotes/origin/feature/<功能名>
+git remote prune origin  # 如果网络通的话
+
+# 5. 删除其他残留的旧 feature 分支（如有）
+git branch -a  # 查看所有分支
+```
+
+### 环节 7：确认状态
+
+最终状态应只有以下分支：
+
+```
+本地: dev | main
+远程: origin/dev | origin/main
+```
+
+所有 feature 分支在 merge 后必须清理，不留残留。
