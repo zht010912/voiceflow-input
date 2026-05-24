@@ -5,11 +5,12 @@ VoiceFlow 是一个面向多场景文本输入的智能语音输入助手，支�
 比赛版本采用 Electron 桌面端应用，后续具备扩展到 Web 版、浏览器插件等输入入口的能力。
 
 ## 技术栈
-Electron | React 18 | Vite 5 | TypeScript 5 | Web Speech API | CSS Variables | localStorage
+Electron | React 18 | Vite 5 | TypeScript 5 | sherpa-onnx (离线 ASR) | CSS Variables | localStorage
 
 ## MVP 约束
 - 无后端、无 API Key 必须可运行
-- 浏览器语音识别仅支持 Chrome/Edge（HTTPS 或 localhost）
+- sherpa-onnx 离线 ASR 引擎 + SenseVoice 模型（155MB），首次需 `npm run setup` 下载
+- Web 开发模式保留 Web Speech API 作为 fallback（仅限 Chrome/Edge HTTPS 或 localhost）
 - LLM 后处理仅作为增强功能，不可作为 MVP 强依赖
 
 ## 开发规范
@@ -19,27 +20,40 @@ Electron | React 18 | Vite 5 | TypeScript 5 | Web Speech API | CSS Variables | l
 - finalTranscript 与 interimTranscript 严格区分，避免重复追加
 - 不使用第三方 Toast 库，用 statusMessage 状态提示替代
 
-## 语言模式设计
-- 中文模式：使用 `zh-CN` 语音识别
-- 英文模式：使用 `en-US` 语音识别
-- 中英混合模式：使用 `zh-CN` 识别 + 英文热词词库修正（非真正双语识别，需如实描述）
+## 架构设计
+- Electron 双进程架构：
+  - 主进程（main.cjs）：sherpa-onnx SenseVoice 模型加载 + ASR 推理 + IPC 服务
+  - 渲染进程（React）：getUserMedia 音频采集 + UI 交互
+  - 通信：IPC（ipcMain.handle / ipcRenderer.invoke），音频数据以 ArrayBuffer 传输
+- 识别模式：push-to-talk（点击开始录音 → 点击停止 → 离线识别 → 返回完整文本）
+- SenseVoice 模型自动检测语言，无需手动切换（zh/en/ja/ko/yue）
 
 ## 目录结构
 ```
+electron/
+├── main.cjs      # Electron 主进程（窗口管理 + ASR 引擎 + IPC）
+└── preload.cjs   # 预加载脚本（IPC 桥接 API）
 src/
 ├── components/   # UI 组件
-├── hooks/        # 自定义 Hook
+├── hooks/        # 自定义 Hook（useSpeechRecognition.ts）
 ├── context/      # 全局状态管理（Context + useReducer）
 ├── services/     # 业务逻辑（P1/P2 按需创建）
 ├── types/        # TypeScript 类型定义
 ├── data/         # 预设数据（P1 按需创建）
 └── styles/       # 全局样式
+vendor/
+└── sherpa-onnx/  # ASR 模型文件（不入 git，npm run setup 下载）
+scripts/
+└── download-model.cjs  # 模型下载脚本
 ```
 
 ## 运行命令
 - 安装：`npm install`
-- 开发：`npm run dev`
+- 模型下载：`npm run setup`（首次安装后执行一次，下载 155MB ASR 模型）
+- Web 开发：`npm run dev`
+- Electron 开发：`npm run electron:dev`
 - 构建：`npm run build`
+- Electron 打包：`npm run electron:build`
 - 类型检查：`npm run typecheck`
 - 单元测试：`npm run test:run`
 - E2E 测试：`npm run test:e2e`
