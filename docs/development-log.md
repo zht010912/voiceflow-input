@@ -164,5 +164,47 @@
 - 响应速度仍有延迟 → ASR 推理耗时为主因，VAD 层面已尽最大努力
 
 ### 下一步
-- LLM 后处理纠错（同音字纠正 + 术语还原）
+- ~~LLM 后处理纠错（同音字纠正 + 术语还原）~~ → Day 6 完成
+- 完成全部 35 条测试并生成最终报告
+
+---
+
+## Day 6
+
+### 已完成
+
+**P1-1 热词修正 + 智能标点 + 口语整理**
+- 新增三个原子后处理服务：
+  - `src/services/textCorrection.ts`：静态热词映射表 + LLM 语义纠错（OpenAI 兼容接口，3s 超时）。静态映射覆盖 "jason"→"JSON"、"react"→"React"、"chat gpt"→"ChatGPT" 等 18 组中英混词 + 同音字。
+  - `src/services/punctuation.ts`：纯规则引擎，自动判断句尾标点（。！？），修复 "？"→"。" 混淆，支持中英文混排。
+  - `src/services/textNormalizer.ts`：过滤口语填充词（嗯/呃/那个/就是说/然后呢），合并重复表达，清理过渡词冗余。
+- 集成到 `useSpeechRecognition.ts` 的 ASR 结果回调，在 `typeText` 前执行后处理管道。
+- 两阶段上屏策略：
+  - Phase 1：静态修正 + 标点 + 口语整理 → 立即上屏（零额外延迟）
+  - Phase 2：若配置了 LLM API Key，后台运行 LLM 纠错 → 自动替换上屏文本
+- IPC 层支持：`typeText(text, replaceLength)` 两阶段替换（Backspace N 次 + 重贴）
+- 单元测试覆盖：`textCorrection.test.ts`（8 用例）、`punctuation.test.ts`（9 用例）、`textNormalizer.test.ts`（8 用例）
+
+**LLM 配置 UI**
+- `src/components/LLMSettings.tsx`：开关启用/禁用 + 供应商下拉（OpenAI/DeepSeek/SiliconFlow/Moonshot/Zhipu/Custom）+ API Key + 模型选择 + 自定义 Base URL
+- 多供应商 Key 独立存储：切供应商自动切换对应的 API Key
+- 安全架构：API Key 通过 Electron IPC 写入 `.env` 文件（已 gitignore），localStorage 仅存非敏感设置
+- 展开/收起交互：默认收起为一行摘要，保存后 800ms 自动折叠
+- 模型选择：`<datalist>` 可搜索下拉，每个供应商预置最新可用模型列表，同时支持手动输入自定义模型
+- Electron IPC 新增：`read-env-config` / `write-env-config` / `open-env-file`
+
+**ENV 配置桥接**
+- `.env` / `.env.example`：改为 per-provider 格式（`VITE_LLM_OPENAI_KEY` / `VITE_LLM_DEEPSEEK_KEY` 等 6 组）
+- `src/env.d.ts`：新增对应 TypeScript 类型声明
+- `main.tsx`：移除旧的单 provider 初始化，统一由 LLMSettings 组件接管
+
+### 问题与调整
+- 单字重复正则 `"天天"→"天"` 破坏合法词 → 改为 3+ 次重复才合并
+- "吧" 在问句和感叹句间歧义 → 从 question marker 移除 "吧"，新增 "太好了"/"太棒了" 等感叹模式
+- 修正已有标点时拼接而非替换（`"你好吗。"→"你好吗。？"`） → 重构 `getEffectiveEndingPunct` 逻辑
+- `WORD_LEVEL_MAP`、`CN_PAUSE` 等未使用变量 → 清理
+- 旧版 localStorage 单 key 格式兼容 → loadSettings 中自动迁移
+
+### 下一步
+- P1-4 场景模式（组合后处理策略）
 - 完成全部 35 条测试并生成最终报告

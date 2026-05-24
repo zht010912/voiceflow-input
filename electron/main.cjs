@@ -1,6 +1,7 @@
-const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, nativeImage, shell } = require('electron');
 const { execSync } = require('child_process');
 const path = require('path');
+const fs = require('fs');
 
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
 
@@ -126,14 +127,19 @@ ipcMain.handle('get-asr-status', async () => {
 });
 
 // ── IPC: Type text into active window ─────────────────────────────────
-ipcMain.handle('type-text', async (_event, text) => {
+ipcMain.handle('type-text', async (_event, text, replaceLength = 0) => {
   if (!text) return;
 
   const prev = clipboard.readText();
   clipboard.writeText(text);
 
   try {
-    const ps = `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('^v')`;
+    let keys = '';
+    if (replaceLength > 0) {
+      keys += `{BACKSPACE ${replaceLength}}`;
+    }
+    keys += '^v';
+    const ps = `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys}')`;
     execSync(`powershell -NoProfile -Command "${ps}"`, { timeout: 3000 });
   } catch (err) {
     console.error('[VoiceFlow] SendKeys failed:', err.message);
@@ -163,6 +169,68 @@ ipcMain.handle('set-hotkey', async (_event, hotkey) => {
 
 ipcMain.handle('get-hotkey', async () => {
   return currentHotkey;
+});
+
+// ── IPC: Env config ────────────────────────────────────────────────────
+const ENV_PATH = path.join(__dirname, '..', '.env');
+const ENV_KEY_PREFIX = 'VITE_LLM_';
+
+function parseEnvFile(content) {
+  const result = {};
+  for (const line of content.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx < 0) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    const value = trimmed.slice(eqIdx + 1).trim();
+    if (key.startsWith(ENV_KEY_PREFIX)) {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+ipcMain.handle('read-env-config', async () => {
+  try {
+    if (!fs.existsSync(ENV_PATH)) return {};
+    const content = fs.readFileSync(ENV_PATH, 'utf-8');
+    return parseEnvFile(content);
+  } catch (err) {
+    console.error('[VoiceFlow] Failed to read .env:', err.message);
+    return {};
+  }
+});
+
+ipcMain.handle('write-env-config', async (_event, key, value) => {
+  try {
+    let lines = [];
+    if (fs.existsSync(ENV_PATH)) {
+      lines = fs.readFileSync(ENV_PATH, 'utf-8').split(/\r?\n/);
+    }
+    let found = false;
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].trimStart().startsWith(key + '=')) {
+        lines[i] = key + '=' + value;
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      lines.push('');
+      lines.push(key + '=' + value);
+    }
+    fs.writeFileSync(ENV_PATH, lines.join('\n'), 'utf-8');
+  } catch (err) {
+    console.error('[VoiceFlow] Failed to write .env:', err.message);
+    throw err;
+  }
+});
+
+ipcMain.handle('open-env-file', async () => {
+  if (fs.existsSync(ENV_PATH)) {
+    await shell.openPath(ENV_PATH);
+  }
 });
 
 // ── App lifecycle ─────────────────────────────────────────────────────

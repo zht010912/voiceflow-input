@@ -4,8 +4,8 @@ export interface ElectronAPI {
   transcribeAudio(sampleRate: number, samples: Float32Array): Promise<string>;
   /** Check if ASR engine is ready */
   getASRStatus(): Promise<{ ready: boolean }>;
-  /** Type text into the currently active application (clipboard + Ctrl+V) */
-  typeText(text: string): Promise<void>;
+  /** Type text into the currently active application (clipboard + Ctrl+V). Pass replaceLength to delete N chars before pasting (for LLM two-phase replacement). */
+  typeText(text: string, replaceLength?: number): Promise<void>;
   /** Listen for F9 global hotkey press. Returns unsubscribe function. */
   onF9Pressed(callback: () => void): () => void;
   /** Notify main process of recording state change (updates taskbar overlay icon) */
@@ -14,6 +14,12 @@ export interface ElectronAPI {
   setHotkey(hotkey: string): Promise<string>;
   /** Get current global hotkey */
   getHotkey(): Promise<string>;
+  /** Read LLM API keys from .env file. Returns Record<keyName, value>. */
+  readEnvConfig(): Promise<Record<string, string>>;
+  /** Write a single key-value pair back to .env file. */
+  writeEnvConfig(key: string, value: string): Promise<void>;
+  /** Open .env file with system default text editor. */
+  openEnvFile(): Promise<void>;
 }
 
 declare global {
