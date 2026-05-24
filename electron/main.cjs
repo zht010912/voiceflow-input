@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, nativeImage } = require('electron');
 const { execSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -224,12 +224,6 @@ ipcMain.handle('write-env-config', async (_event, key, value) => {
   } catch (err) {
     console.error('[VoiceFlow] Failed to write .env:', err.message);
     throw err;
-  }
-});
-
-ipcMain.handle('open-env-file', async () => {
-  if (fs.existsSync(ENV_PATH)) {
-    await shell.openPath(ENV_PATH);
   }
 });
 
