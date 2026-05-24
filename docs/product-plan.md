@@ -4,7 +4,7 @@
 
 VoiceFlow 是一个面向多场景文本输入的智能语音输入助手，支持中文、英文及中英混合语音输入。产品围绕"提升文本输入效率"这一核心目标，帮助用户在学习笔记、会议记录、办公写作、内容创作和求职表达等场景中降低打字成本。
 
-本次比赛版本采用 Electron 桌面端应用实现，提供完整的本地语音输入体验，优先验证语音输入法产品的核心交互链路和输入效率提升效果。后续可进一步扩展为 Web 版、浏览器插件、移动端输入辅助工具或系统级输入法插件。
+本次比赛版本采用 Electron 桌面端应用，搭载 sherpa-onnx 离线语音识别引擎 + SenseVoice 多语言模型，无需联网即可运行。后续可进一步扩展为 Web 版、浏览器插件、移动端输入辅助工具或系统级输入法插件。
 
 ## 二、目标用户
 
@@ -26,39 +26,45 @@ VoiceFlow 是一个面向多场景文本输入的智能语音输入助手，支�
 
 ## 四、功能规划
 
-### P0 — MVP 核心链路
+### P0 — MVP 核心链路（已完成）
 
-- 项目基础框架（Vite + React + TypeScript）
-- 首页基础布局
-- 语音采集与实时转写（Web Speech API）
-- 语言选择（zh-CN / en-US / 中英混合）
-- 转录文本展示
-- 清空与复制
-- 浏览器兼容性检测与提示
-- 基础文档
+- [x] 项目基础框架（Vite + React + TypeScript）
+- [x] 首页基础布局
+- [x] Electron 桌面端框架集成
+- [x] 离线语音识别（sherpa-onnx SenseVoice，155MB 模型）
+- [x] VAD 实时分句（RMS 能量检测 + 自适应噪声阈值）
+- [x] 语言选择（zh-CN / en-US / 中英混合）
+- [x] 转录文本展示（逐句实时上屏）
+- [x] 清空与复制
+- [x] 浏览器兼容性检测与提示
+- [x] Web Speech API fallback（Web 开发模式）
+- [x] 四层测试体系（L1 静态检查 / L2 Vitest / L3 Playwright / L4 人工验收）
+- [x] 基础文档（README / CLAUDE.md / product-plan / compliance / testing-strategy）
 
 ### P1 — 核心竞争力
 
-- 智能标点规则引擎
-- 口语化表达整理
-- 热词词库管理 + 替换修正
-- 场景模式（通用 / 笔记 / 纪要 / 面试）
-- 效率统计面板
-- 历史记录
+- [ ] 智能标点规则引擎
+- [ ] 口语化表达整理
+- [ ] 热词词库管理 + 替换修正
+- [ ] 场景模式（通用 / 笔记 / 纪要 / 面试）
+- [ ] 效率统计面板
+- [ ] 历史记录
 
 ### P2 — 加分功能
 
-- 导出 TXT / Markdown
-- 深色模式
-- Electron 打包与分发（Windows / macOS）
-- LLM 智能整理（可选 API Key）
-- 示例 Demo 数据
+- [ ] 导出 TXT / Markdown
+- [ ] 深色模式
+- [ ] LLM 智能整理（可选 API Key）
+- [ ] 示例 Demo 数据
+- [ ] VAD 切句精确度优化（频域加权、迟滞阈值、ASR 并行化）
 
 ## 五、技术路线
 
 - 桌面端框架：Electron
 - 前端：React 18 + TypeScript 5 + Vite 5
-- 语音识别：Web Speech API（Chromium 内核原生支持）
+- 离线语音识别：sherpa-onnx SenseVoice（主进程），支持中/英/日/韩/粤 5 语言自动检测
+- VAD 分句：纯 JS RMS 能量检测 + 自适应噪声阈值（渲染进程）
+- Web fallback：Web Speech API（仅限 Chrome/Edge 开发模式）
 - 状态管理：React Context + useReducer
 - 持久化：localStorage
 - 样式：CSS Variables（预留深色模式）
@@ -72,5 +78,5 @@ MVP 无后端、无 API Key 可运行。LLM 仅作为可选的增强功能。
 2. Web 版语音输入助手
 3. 移动端输入辅助组件
 4. 系统级输入法插件
-5. 离线语音识别（本地模型）
-6. 多语言实时翻译
+5. 多语言实时翻译
+6. 热词词库可视化管理
