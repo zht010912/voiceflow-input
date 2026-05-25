@@ -39,4 +39,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Export transcript (Markdown / TXT)
   exportTranscript: (payload) => ipcRenderer.invoke('export-transcript', payload),
   getExportSettings: () => ipcRenderer.invoke('get-export-settings'),
+
+  // Import audio/video file for offline transcription
+  selectFile: () => ipcRenderer.invoke('select-file'),
 });
