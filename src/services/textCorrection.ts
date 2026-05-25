@@ -9,7 +9,7 @@
 // ── Static hot-word mapping ────────────────────────────────────────────
 
 const HOT_WORD_MAP: Record<string, string> = {
-  // 中英混词 → 正确写法（大小写修正）
+  // ── 已有条目 ────────────────────────────────────────────────────────
   'react': 'React',
   'typescript': 'TypeScript',
   'type script': 'TypeScript',
@@ -26,11 +26,102 @@ const HOT_WORD_MAP: Record<string, string> = {
   'chat gpt': 'ChatGPT',
   'chatgpt': 'ChatGPT',
   'gpt': 'GPT',
-  // 同音字纠错（中文）
   '咖啡喝茶': '咖啡和茶',
-  // 常见英文缩写
   'ok': 'OK',
   'okay': 'OK',
+
+  // ── 代码托管 & 版本控制 ──────────────────────────────────────────────
+  'github': 'GitHub',
+  'git hub': 'GitHub',
+  'gitlab': 'GitLab',
+  'git lab': 'GitLab',
+  'bitbucket': 'Bitbucket',
+
+  // ── 前端框架 & 工具 ─────────────────────────────────────────────────
+  'vue': 'Vue',
+  'vuejs': 'Vue.js',
+  'vue js': 'Vue.js',
+  'nextjs': 'Next.js',
+  'next js': 'Next.js',
+  'nuxtjs': 'Nuxt.js',
+  'nuxt js': 'Nuxt.js',
+  'nodejs': 'Node.js',
+  'node js': 'Node.js',
+  'webpack': 'Webpack',
+  'vite': 'Vite',
+  'eslint': 'ESLint',
+  'prettier': 'Prettier',
+  'tailwind': 'Tailwind',
+  'tailwindcss': 'TailwindCSS',
+  'vscode': 'VS Code',
+  'vs code': 'VS Code',
+
+  // ── 编程语言 ─────────────────────────────────────────────────────────
+  'python': 'Python',
+  'golang': 'Golang',
+  'rust': 'Rust',
+  'swift': 'Swift',
+  'kotlin': 'Kotlin',
+
+  // ── 数据库 ──────────────────────────────────────────────────────────
+  'mysql': 'MySQL',
+  'my sql': 'MySQL',
+  'mongodb': 'MongoDB',
+  'mongo db': 'MongoDB',
+  'redis': 'Redis',
+  'postgresql': 'PostgreSQL',
+  'sqlite': 'SQLite',
+
+  // ── 运维 & 云 ───────────────────────────────────────────────────────
+  'nginx': 'Nginx',
+  'kubernetes': 'Kubernetes',
+  'aws': 'AWS',
+  'gcp': 'GCP',
+  'azure': 'Azure',
+
+  // ── AI / LLM ────────────────────────────────────────────────────────
+  'openai': 'OpenAI',
+  'open ai': 'OpenAI',
+  'claude': 'Claude',
+  'deepseek': 'DeepSeek',
+  'deep seek': 'DeepSeek',
+  'qwen': 'Qwen',
+  'llama': 'Llama',
+  'huggingface': 'HuggingFace',
+  'hugging face': 'Hugging Face',
+  'midjourney': 'Midjourney',
+  'stable diffusion': 'Stable Diffusion',
+
+  // ── 协议 & 网络缩写（≤5 字母，依赖 word boundary 保护）──────────────
+  'http': 'HTTP',
+  'https': 'HTTPS',
+  'url': 'URL',
+  'ssh': 'SSH',
+  'html': 'HTML',
+  'css': 'CSS',
+  'sql': 'SQL',
+  'sdk': 'SDK',
+  'ide': 'IDE',
+  'cli': 'CLI',
+  'gui': 'GUI',
+  'cpu': 'CPU',
+  'gpu': 'GPU',
+  'ram': 'RAM',
+  'ssd': 'SSD',
+  'ui': 'UI',
+  'ux': 'UX',
+  'pr': 'PR',
+
+  // ── 产品 & 平台 ─────────────────────────────────────────────────────
+  'macos': 'macOS',
+  'mac os': 'macOS',
+  'iphone': 'iPhone',
+  'ipad': 'iPad',
+  'wechat': 'WeChat',
+  'we chat': 'WeChat',
+  'alipay': 'Alipay',
+  'powerpoint': 'PowerPoint',
+  'power point': 'PowerPoint',
 };
 
 // ── Static correction ───────────────────────────────────────────────────
@@ -41,6 +132,23 @@ export interface CorrectionResult {
   corrections: string[];
 }
 
+// ── User-defined custom words ──────────────────────────────────────────
+
+const CUSTOM_WORDS_KEY = 'voiceflow_custom_words';
+
+export interface CustomWord { from: string; to: string; }
+
+export function getCustomWords(): CustomWord[] {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(CUSTOM_WORDS_KEY) : null;
+    return raw ? (JSON.parse(raw) as CustomWord[]) : [];
+  } catch { return []; }
+}
+
+export function saveCustomWords(words: CustomWord[]): void {
+  localStorage.setItem(CUSTOM_WORDS_KEY, JSON.stringify(words));
+}
+
 export function applyStaticCorrection(text: string): CorrectionResult {
   let result = text;
   const corrections: string[] = [];
@@ -48,7 +156,13 @@ export function applyStaticCorrection(text: string): CorrectionResult {
   // Phase 1: multi-word patterns (longer matches first)
   const sortedKeys = Object.keys(HOT_WORD_MAP).sort((a, b) => b.length - a.length);
   for (const key of sortedKeys) {
-    const regex = new RegExp(key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+    const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // Short single-word ASCII keys (≤5 chars) get word boundaries to avoid
+    // matching inside longer words, e.g. 'url' must not match inside 'curl'.
+    const needsBoundary = /^[a-zA-Z]{1,5}$/.test(key);
+    const regex = needsBoundary
+      ? new RegExp(`\\b${escapedKey}\\b`, 'gi')
+      : new RegExp(escapedKey, 'gi');
     const before = result;
     result = result.replace(regex, (match) => {
       // Preserve case pattern
@@ -62,6 +176,19 @@ export function applyStaticCorrection(text: string): CorrectionResult {
     if (result !== before) {
       corrections.push(`${key} → ${HOT_WORD_MAP[key]}`);
     }
+  }
+
+  // User-defined corrections (highest priority, same word-boundary rules as built-in)
+  for (const cw of getCustomWords()) {
+    if (!cw.from || !cw.to) continue;
+    const escapedFrom = cw.from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const needsBoundary = /^[a-zA-Z]{1,5}$/.test(cw.from);
+    const cwRegex = needsBoundary
+      ? new RegExp(`\\b${escapedFrom}\\b`, 'gi')
+      : new RegExp(escapedFrom, 'gi');
+    const before = result;
+    result = result.replace(cwRegex, cw.to);
+    if (result !== before) corrections.push(`${cw.from} → ${cw.to}`);
   }
 
   return {

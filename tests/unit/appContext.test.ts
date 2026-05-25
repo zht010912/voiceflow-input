@@ -18,8 +18,8 @@ describe('appReducer', () => {
       expect(initialState.statusMessage).toBeNull();
     });
 
-    it('should contain exactly 8 fields', () => {
-      expect(Object.keys(initialState)).toHaveLength(8);
+    it('should contain exactly 9 fields', () => {
+      expect(Object.keys(initialState)).toHaveLength(9);
     });
   });
 
