@@ -54,10 +54,12 @@
       "package.json"
     ],
     "asarUnpack": [
-      "vendor/**"
+      "vendor/**",
+      "node_modules/ffmpeg-static/**"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "signAndEditExecutable": false
     },
     "mac": {
       "target": "dmg"

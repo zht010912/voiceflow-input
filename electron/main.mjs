@@ -9,7 +9,11 @@ const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const ffmpegPath = require('ffmpeg-static');
+// In production, ffmpeg-static is unpacked to the real filesystem.
+// require('ffmpeg-static') returns an ASAR-internal path which spawn() cannot execute.
+const ffmpegPath = process.env.VITE_DEV_SERVER_URL
+  ? require('ffmpeg-static')
+  : path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', 'ffmpeg-static', 'ffmpeg.exe');
 const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov', 'mkv', 'avi'];
 
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
@@ -335,7 +339,9 @@ ipcMain.handle('quit-app', async () => {
 });
 
 // ── IPC: Env config ────────────────────────────────────────────────────
-const ENV_PATH = path.join(__dirname, '..', '.env');
+const ENV_PATH = process.env.VITE_DEV_SERVER_URL
+  ? path.join(__dirname, '..', '.env')
+  : path.join(app.getPath('userData'), '.env');
 const ENV_KEY_PREFIX = 'VITE_LLM_';
 
 function parseEnvFile(content) {
