@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { applyStaticCorrection, applyLLMCorrection, getLLMConfig } from '../services/textCorrection';
+import { applyStaticCorrection } from '../services/textCorrection';
 import { applyPunctuation } from '../services/punctuation';
 import { normalizeText } from '../services/textNormalizer';
 import type { LanguageMode } from '../types';
@@ -25,11 +25,21 @@ const MIN_SPEECH_THRESHOLD = 0.010;
 const SPEECH_START_RATIO = 4.0;
 const SPEECH_END_RATIO = 1.8;
 const CALIBRATION_FRAMES = 30;
-const SILENCE_CUT_FRAMES = 16;
 const TAIL_TRIM_FRAMES = 4;
 const MIN_SPEECH_FRAMES = 10;
 const PRE_SPEECH_BUFFER = 4;
 const SPEECH_ONSET_FRAMES = 3;
+
+const VAD_SENSITIVITY_KEY = 'voiceflow_vad_sensitivity';
+
+function getSilenceCutFrames(): number {
+  const level = typeof localStorage !== 'undefined'
+    ? localStorage.getItem(VAD_SENSITIVITY_KEY) || '中'
+    : '中';
+  if (level === '快') return 8;
+  if (level === '慢') return 14;
+  return 10;
+}
 
 // ── Web Speech API helpers ────────────────────────────────────────────
 
@@ -122,8 +132,7 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
       audioCtxRef.current = audioCtx;
 
       const source = audioCtx.createMediaStreamSource(stream);
-      const processor = audioCtx.createScriptProcessor(FRAME_SIZE, 1, 1);
-
+      const SILENCE_CUT = getSilenceCutFrames();
       const noiseSamples: number[] = [];
       let noiseFloor = 0;
       let startThreshold = MIN_SPEECH_THRESHOLD;
@@ -137,12 +146,12 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
       let onsetCounter = 0;
       let isSpeaking = false;
       let pendingCount = 0;
+      let specPending = false;
+      let speechEpoch = 0;
+      const SPEC_INTERVAL = 12;
+      let specFrameCount = 0;
 
-      processor.onaudioprocess = (e: AudioProcessingEvent) => {
-        if (abortRef.current) return;
-
-        const input = e.inputBuffer.getChannelData(0);
-        const frame = new Float32Array(input);
+      function processFrame(frame: Float32Array) {
         const rms = computeRMS(frame);
 
         // Pre-speech ring buffer (always maintained)
@@ -186,6 +195,9 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
             if (onsetCounter >= SPEECH_ONSET_FRAMES) {
               // Confirmed speech onset
               isSpeaking = true;
+              speechEpoch++;
+              specFrameCount = 0;
+              specPending = false;
               segmentChunks.length = 0;
               // preSpeechBuffer tail overlaps with onsetBuffer — exclude to avoid duplication
               const preOnsetFrames = preSpeechBuffer.slice(0, -onsetBuffer.length);
@@ -201,6 +213,26 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
             silenceCounter = 0;
             speechFrames++;
             segmentChunks.push(frame);
+
+            // ── Speculative streaming: draft result every ~384ms ────────
+            specFrameCount++;
+            if (specFrameCount >= SPEC_INTERVAL && !specPending && segmentChunks.length > MIN_SPEECH_FRAMES * 2) {
+              specFrameCount = 0;
+              specPending = true;
+              const myEpoch = speechEpoch;
+              const totalLen = segmentChunks.reduce((s, c) => s + c.length, 0);
+              const snapshot = new Float32Array(totalLen);
+              let off = 0;
+              for (const c of segmentChunks) { snapshot.set(c, off); off += c.length; }
+              window.electronAPI!.transcribeInterim(SAMPLE_RATE, snapshot)
+                .then((specText) => {
+                  if (specText && isSpeaking && myEpoch === speechEpoch) {
+                    setInterimTranscript(applyStaticCorrection(specText).corrected);
+                  }
+                  specPending = false;
+                })
+                .catch(() => { specPending = false; });
+            }
           }
         } else {
           // Below threshold
@@ -214,7 +246,7 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
             silenceCounter++;
             segmentChunks.push(frame);
 
-            if (silenceCounter >= SILENCE_CUT_FRAMES && rms < endThreshold && speechFrames >= MIN_SPEECH_FRAMES) {
+            if (silenceCounter >= SILENCE_CUT && rms < endThreshold && speechFrames >= MIN_SPEECH_FRAMES) {
               isSpeaking = false;
 
               const trimFrames = Math.min(silenceCounter, TAIL_TRIM_FRAMES);
@@ -237,31 +269,11 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
               window.electronAPI!.transcribeAudio(SAMPLE_RATE, segment)
                 .then((text) => {
                   if (text) {
-                    // Phase 1: static correction (sync, zero latency)
                     const staticResult = applyStaticCorrection(text);
                     const phase1Text = normalizeText(applyPunctuation(staticResult.corrected));
-
                     finalTextRef.current += phase1Text;
                     setFinalTranscript(finalTextRef.current);
                     window.electronAPI!.typeText(phase1Text);
-
-                    // Phase 2: LLM correction (background, if configured)
-                    if (getLLMConfig() && staticResult.corrected === text) {
-                      applyLLMCorrection(text).then((llmResult) => {
-                        if (llmResult.changed) {
-                          const phase2Text = normalizeText(applyPunctuation(llmResult.corrected));
-                          if (phase2Text !== phase1Text) {
-                            window.electronAPI!.typeText(phase2Text, phase1Text.length);
-                            if (finalTextRef.current.endsWith(phase1Text)) {
-                              finalTextRef.current = finalTextRef.current.slice(0, -phase1Text.length) + phase2Text;
-                              setFinalTranscript(finalTextRef.current);
-                            }
-                          }
-                        }
-                      }).catch(() => {
-                        // LLM failed silently — phase 1 text already typed
-                      });
-                    }
                   }
                 })
                 .catch((err: any) => {
@@ -278,10 +290,28 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
             }
           }
         }
-      };
+      }
 
-      source.connect(processor);
-      processor.connect(audioCtx.destination);
+      // ── Wire audio: try AudioWorklet → fall back to ScriptProcessor ──
+      try {
+        const workletUrl = new URL('./audio-processor.worklet.js', window.location.href).href;
+        await audioCtx.audioWorklet.addModule(workletUrl);
+        const workletNode = new AudioWorkletNode(audioCtx, 'audio-processor');
+        workletNode.port.onmessage = (e: MessageEvent) => {
+          if (abortRef.current) return;
+          processFrame(e.data.samples);
+        };
+        source.connect(workletNode);
+        workletNode.connect(audioCtx.destination);
+      } catch {
+        const processor = audioCtx.createScriptProcessor(FRAME_SIZE, 1, 1);
+        processor.onaudioprocess = (e: AudioProcessingEvent) => {
+          if (abortRef.current) return;
+          processFrame(new Float32Array(e.inputBuffer.getChannelData(0)));
+        };
+        source.connect(processor);
+        processor.connect(audioCtx.destination);
+      }
 
       setIsListening(true);
       setError(null);
