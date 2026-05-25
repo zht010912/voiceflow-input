@@ -1,5 +1,5 @@
 import { app, BrowserWindow, ipcMain, globalShortcut, clipboard, nativeImage, dialog, Tray, Menu } from 'electron';
-import { execSync } from 'child_process';
+import { execSync, spawn } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import { createRequire } from 'module';
@@ -8,6 +8,9 @@ import { fileURLToPath } from 'url';
 const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const ffmpegPath = require('ffmpeg-static');
+const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov', 'mkv', 'avi'];
 
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
 
@@ -192,6 +195,57 @@ ipcMain.handle('transcribe-audio', async (_event, sampleRate, samples) => {
 
 ipcMain.handle('get-asr-status', async () => {
   return { ready: asrReady };
+});
+
+// ── IPC: File import for offline transcription ─────────────────────
+function extractAudio(filePath) {
+  return new Promise((resolve, reject) => {
+    const ffmpeg = spawn(ffmpegPath, [
+      '-i', filePath,
+      '-vn',
+      '-f', 'f32le',
+      '-ar', '16000',
+      '-ac', '1',
+      '-nostats',
+      '-loglevel', 'error',
+      'pipe:1',
+    ]);
+
+    const chunks = [];
+    ffmpeg.stdout.on('data', (chunk) => chunks.push(chunk));
+    ffmpeg.stderr.on('data', (d) => console.error('[FFmpeg]', d.toString()));
+    ffmpeg.on('close', (code) => {
+      if (code !== 0) return reject(new Error('FFmpeg 提取音轨失败'));
+      const buf = Buffer.concat(chunks);
+      resolve(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+    });
+    ffmpeg.on('error', reject);
+  });
+}
+
+ipcMain.handle('select-file', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: '导入音视频文件',
+    filters: [
+      { name: '音视频文件', extensions: ['mp3','wav','m4a','ogg','flac','mp4','webm','mov','mkv','avi'] },
+    ],
+    properties: ['openFile'],
+  });
+  if (result.canceled || result.filePaths.length === 0) return null;
+  const filePath = result.filePaths[0];
+  const ext = path.extname(filePath).slice(1).toLowerCase();
+
+  if (VIDEO_EXTENSIONS.includes(ext)) {
+    const samples = await extractAudio(filePath);
+    return { filePath, name: path.basename(filePath), samples };
+  }
+
+  const buffer = await fs.promises.readFile(filePath);
+  return {
+    filePath,
+    name: path.basename(filePath),
+    buffer: buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength),
+  };
 });
 
 // ── IPC: Speculative interim ASR (non-throwing, best-effort) ──────────

@@ -5,7 +5,7 @@ import { useAppState, useAppDispatch } from '@/context/AppContext';
 
 const CAPSULE_HEIGHT = 152;
 const EXPANDED_HEIGHT = 560;
-const EXPANDED_WITH_SETTINGS_HEIGHT = 780;
+const EXPANDED_WITH_SETTINGS_HEIGHT = 860;
 const WINDOW_WIDTH = 728;
 
 function StatusBanner() {
