@@ -15,12 +15,17 @@ LLM 智能整理作为可选增强能力提供，需用户自行配置 API Key�
 ## 核心功能
 
 - **离线语音识别**：基于 sherpa-onnx + SenseVoice 模型，支持中/英/日/韩/粤 5 语言离线识别
-- **VAD 自动分句**：实时检测停顿，自动切句并逐句上屏，无需手动控制录音起止
+- **VAD 自动分句**：自适应 RMS 能量检测，实时停顿切句、长句强制切分防截断，逐句上屏
 - **F9 全局热键**：系统级快捷键一键启停录音，不打断当前工作流
-- **直接键入**：识别文本自动键入当前活跃应用（剪贴板 + Ctrl+V）
+- **直接键入**：识别文本自动键入当前活跃应用（剪贴板 + Ctrl+V / Cmd+V）
+- **音视频文件导入**：支持 MP3/WAV/MP4/WebM 等常见格式，FFmpeg 非实时提取视频音轨，离线转写
+- **场景模式**：通用/笔记/纪要/面试四种场景，联动 LLM 后处理提供不同风格文本整理
 - **智能标点**：SenseVoice 内置 ITN 标点还原，自动添加标点符号
 - **语言自动检测**：SenseVoice 自动识别语种，无需手动切换
+- **可编辑文本区**：转录结果支持手动编辑修改，实时同步
+- **历史记录**：自动保存最近录音会话，支持查看与删除
 - **导出 Markdown / TXT**：转录文本导出为文件，含时间/语言/时长/字数元信息
+- **使用统计**：今日输入字数 + 预估节省时间
 - **玻璃拟态胶囊 UI**：无边框透明窗口，动态尺寸适配，全局半透明玻璃质感
 - **LLM 智能整理**：可选 LLM 后处理（口语化整理、标点优化），需配置 API Key
 
@@ -34,12 +39,21 @@ LLM 智能整理作为可选增强能力提供，需用户自行配置 API Key�
 | 语音识别 | sherpa-onnx SenseVoice 离线 ASR（155MB 模型） |
 | VAD 分句 | RMS 能量检测 + 自适应阈值（渲染进程） |
 | Web fallback | Web Speech API（仅限 Chrome/Edge） |
+| 视频音轨提取 | FFmpeg（主进程子进程） |
 | 状态管理 | React Context + useReducer |
 | 持久化存储 | localStorage + settings.json |
 | 样式方案 | CSS Variables |
 | 打包分发 | electron-builder |
 
 MVP 在无后端、无 API Key 的情况下完全可运行。LLM 智能整理作为可选增强功能。
+
+## 项目亮点
+
+- **完全离线可用**：sherpa-onnx SenseVoice 模型本地运行，无后端、无 API Key 即可完成全部核心功能
+- **FFmpeg 非实时音轨提取**：视频文件导入时，主进程调用 FFmpeg 直接提取 16kHz PCM 音轨，无需实时播放，处理速度远超实时
+- **自适应 VAD 分句**：基于 RMS 能量检测 + 噪声基线校准 + 长句强制切分，有效防止 ASR 上下文溢出导致的长文本截断
+- **场景感知 LLM 后处理**：四种场景模式提供不同的系统提示词，LLM 按场景风格整理文本
+- **多系统可用**：适配 Windows 和 macOS 双平台
 
 ## 本地运行
 
@@ -121,6 +135,7 @@ voiceflow-input/
 | vite | 构建工具 | MIT |
 | @vitejs/plugin-react | Vite React 插件 | MIT |
 | sherpa-onnx | 离线 ASR/VAD 引擎 | Apache 2.0 |
+| ffmpeg-static | 视频音轨提取 | GPL 3.0 / LGPL 3.0 |
 | electron-builder | 桌面端打包 | MIT |
 | vitest | 单元测试 | MIT |
 | playwright | E2E 测试 | Apache 2.0 |
@@ -132,8 +147,6 @@ voiceflow-input/
 ## 后续迭代方向
 
 - 热词管理与可视化词库编辑
-- 场景化文本整理（通用输入 / 学习笔记 / 会议纪要等）
-- 效率统计（输入字数、录音时长等使用数据）
 - 浏览器插件（网页文本框直接语音输入）
 - 移动端输入辅助组件
 - 系统级输入法插件
