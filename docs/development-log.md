@@ -333,3 +333,12 @@
 - 准备 Release 二进制版本（便携版 + 安装版）
 - 展示优化（Demo 录制）
 - 人工验收全部功能
+
+### 补充：跨平台协作策略确认
+
+- 确认 Electron 一份代码跨 Windows/macOS 的策略
+- 渲染进程天然跨平台，主进程仅在系统 API 处用 `process.platform` 分支
+- 队友 macOS 开发，GitHub PR/merge 流程与单人开发完全一致
+- 唯一已知平台差异：`electron/main.cjs` 的 `type-text` 用 PowerShell → 需加 `darwin` 分支
+- GitHub Release 后续同时提供 Windows (.exe) 和 macOS (.dmg) 安装包
+- CLAUDE.md 同步更新跨平台协作章节
