@@ -1,7 +1,13 @@
-const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, nativeImage, dialog } = require('electron');
-const { execSync } = require('child_process');
-const path = require('path');
-const fs = require('fs');
+import { app, BrowserWindow, ipcMain, globalShortcut, clipboard, nativeImage, dialog, Tray, Menu } from 'electron';
+import { execSync } from 'child_process';
+import path from 'path';
+import fs from 'fs';
+import { createRequire } from 'module';
+import { fileURLToPath } from 'url';
+
+const require = createRequire(import.meta.url);
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
 
@@ -64,31 +70,87 @@ function createWindow() {
   } else {
     mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
   }
+
+  mainWindow.on('close', (e) => {
+    if (!forceQuit) {
+      e.preventDefault();
+      mainWindow.hide();
+    }
+  });
 }
 
-// ── Red dot overlay icon (16x16) ──────────────────────────────────────
-function createRedDotIcon() {
+// ── Red dot overlay icon (Windows only) ──────────────────────────────
+let redDotIcon = null;
+
+function initOverlayIcon() {
+  if (process.platform !== 'win32') return;
+  try {
+    const size = 16;
+    const buf = Buffer.alloc(size * size * 4, 0);
+    const cx = 7.5, cy = 7.5, r = 6.5;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const dx = x - cx, dy = y - cy;
+        if (Math.sqrt(dx * dx + dy * dy) <= r) {
+          const idx = (y * size + x) * 4;
+          buf[idx] = 239; buf[idx + 1] = 68; buf[idx + 2] = 68; buf[idx + 3] = 255;
+        }
+      }
+    }
+    redDotIcon = nativeImage.createFromBuffer(buf, { width: size, height: size });
+  } catch { /* non-critical, skip overlay icon */ }
+}
+
+// ── System tray ───────────────────────────────────────────────────────
+let tray = null;
+let forceQuit = false;
+
+function createTrayIcon() {
   const size = 16;
   const buf = Buffer.alloc(size * size * 4, 0);
   const cx = 7.5, cy = 7.5, r = 6.5;
-
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const dx = x - cx, dy = y - cy;
       if (Math.sqrt(dx * dx + dy * dy) <= r) {
         const idx = (y * size + x) * 4;
-        buf[idx] = 239;     // R
-        buf[idx + 1] = 68;  // G
-        buf[idx + 2] = 68;  // B
-        buf[idx + 3] = 255; // A
+        buf[idx] = 129; buf[idx + 1] = 140; buf[idx + 2] = 248; buf[idx + 3] = 255;
       }
     }
   }
-
   return nativeImage.createFromBuffer(buf, { width: size, height: size });
 }
 
-const redDotIcon = createRedDotIcon();
+function initTray() {
+  try {
+    tray = new Tray(createTrayIcon());
+    tray.setToolTip('VoiceFlow');
+    const contextMenu = Menu.buildFromTemplate([
+      {
+        label: '显示窗口',
+        click: () => { if (mainWindow) { mainWindow.show(); mainWindow.focus(); } },
+      },
+      { type: 'separator' },
+      {
+        label: '退出',
+        click: () => { forceQuit = true; app.quit(); },
+      },
+    ]);
+    tray.setContextMenu(contextMenu);
+    tray.on('double-click', () => {
+      if (mainWindow) { mainWindow.show(); mainWindow.focus(); }
+    });
+    // Windows single-click toggles visibility
+    if (process.platform === 'win32') {
+      tray.on('click', () => {
+        if (!mainWindow) return;
+        if (mainWindow.isVisible()) { mainWindow.hide(); } else { mainWindow.show(); mainWindow.focus(); }
+      });
+    }
+  } catch (err) {
+    console.error('[VoiceFlow] Failed to initialize tray:', err.message);
+  }
+}
 
 // ── Global hotkey ─────────────────────────────────────────────────────
 let currentHotkey = 'F9';
@@ -132,6 +194,20 @@ ipcMain.handle('get-asr-status', async () => {
   return { ready: asrReady };
 });
 
+// ── IPC: Speculative interim ASR (non-throwing, best-effort) ──────────
+ipcMain.handle('transcribe-interim', async (_event, sampleRate, samples) => {
+  if (!asrReady || !recognizer) return '';
+  try {
+    const arr = new Float32Array(samples);
+    const stream = recognizer.createStream();
+    stream.acceptWaveform(sampleRate || 16000, arr);
+    recognizer.decode(stream);
+    const text = recognizer.getResult(stream).text;
+    stream.free();
+    return text || '';
+  } catch { return ''; }
+});
+
 // ── IPC: Type text into active window ─────────────────────────────────
 ipcMain.handle('type-text', async (_event, text, replaceLength = 0) => {
   if (!text) return;
@@ -140,15 +216,30 @@ ipcMain.handle('type-text', async (_event, text, replaceLength = 0) => {
   clipboard.writeText(text);
 
   try {
-    let keys = '';
-    if (replaceLength > 0) {
-      keys += `{BACKSPACE ${replaceLength}}`;
+    if (process.platform === 'win32') {
+      let keys = '';
+      if (replaceLength > 0) {
+        keys += `{BACKSPACE ${replaceLength}}`;
+      }
+      keys += '^v';
+      const ps = `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys}')`;
+      execSync(`powershell -NoProfile -Command "${ps}"`, { timeout: 3000 });
+    } else if (process.platform === 'darwin') {
+      if (replaceLength > 0) {
+        // Press Delete (backspace) replaceLength times to erase preceding chars
+        const deleteScript = `
+          tell application "System Events"
+            repeat ${replaceLength} times
+              key code 51
+            end repeat
+          end tell`;
+        execSync(`osascript -e '${deleteScript}'`, { timeout: 3000 });
+      }
+      // Paste from clipboard (Cmd+V)
+      execSync(`osascript -e 'tell application "System Events" to keystroke "v" using command down'`, { timeout: 3000 });
     }
-    keys += '^v';
-    const ps = `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys}')`;
-    execSync(`powershell -NoProfile -Command "${ps}"`, { timeout: 3000 });
   } catch (err) {
-    console.error('[VoiceFlow] SendKeys failed:', err.message);
+    console.error('[VoiceFlow] type-text failed:', err.message);
   }
 
   setTimeout(() => {
@@ -156,9 +247,9 @@ ipcMain.handle('type-text', async (_event, text, replaceLength = 0) => {
   }, 150);
 });
 
-// ── IPC: Recording state → overlay icon ───────────────────────────────
+// ── IPC: Recording state → overlay icon (Windows only) ───────────────
 ipcMain.on('recording-state-changed', (_event, isRecording) => {
-  if (!mainWindow) return;
+  if (!mainWindow || process.platform !== 'win32' || !redDotIcon) return;
   if (isRecording) {
     mainWindow.setOverlayIcon(redDotIcon, '录音中');
   } else {
@@ -376,9 +467,15 @@ function generateTxtContent(payload) {
 
 // ── App lifecycle ─────────────────────────────────────────────────────
 app.whenReady().then(() => {
+  initOverlayIcon();
+  initTray();
   initASR();
   createWindow();
   registerHotkey('F9');
+});
+
+app.on('before-quit', () => {
+  forceQuit = true;
 });
 
 app.on('will-quit', () => {
@@ -386,13 +483,16 @@ app.on('will-quit', () => {
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
+  if (process.platform === 'darwin') {
     app.quit();
   }
 });
 
 app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) {
+  if (mainWindow) {
+    mainWindow.show();
+    mainWindow.focus();
+  } else if (BrowserWindow.getAllWindows().length === 0) {
     createWindow();
   }
 });
