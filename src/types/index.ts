@@ -28,6 +28,8 @@ export interface ElectronAPI {
   exportTranscript(payload: import('./index').ExportPayload): Promise<import('./index').ExportResult>;
   /** Get export settings (lastExportDir, defaultExportFormat). */
   getExportSettings(): Promise<{ lastExportDir?: string; defaultExportFormat?: string }>;
+  /** Open file dialog and read an audio/video file. Video files return pre-extracted PCM samples (16kHz mono). */
+  selectFile(): Promise<{ filePath: string; name: string; buffer?: ArrayBuffer; samples?: ArrayBuffer } | null>;
 }
 
 declare global {

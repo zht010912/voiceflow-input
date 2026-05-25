@@ -6,6 +6,7 @@ import { getDailyStats } from '@/services/statsService';
 import { loadHistory, deleteSession } from '@/services/historyService';
 import type { HistorySession } from '@/services/historyService';
 import SettingsPanel from './SettingsPanel';
+import { decodeAudioFile, chunkAudio } from '@/services/audioDecoder';
 
 const SCENE_MODE_KEY = 'voiceflow_scene_mode';
 const SCENE_MODES: SceneMode[] = ['通用', '笔记', '纪要', '面试'];
@@ -24,6 +25,8 @@ export default function ExpandedPanel({ visible, settingsVisible, onToggleSettin
 
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -159,6 +162,45 @@ export default function ExpandedPanel({ visible, settingsVisible, onToggleSettin
     }
   }, [isElectron]);
 
+  const handleImport = useCallback(async () => {
+    if (!isElectron) return;
+    setIsImporting(true);
+    setImportProgress('');
+    try {
+      const result = await window.electronAPI!.selectFile();
+      if (!result) { setIsImporting(false); return; }
+
+      let audio: Float32Array;
+      if (result.samples) {
+        // Video: FFmpeg already extracted 16kHz mono PCM
+        audio = new Float32Array(result.samples);
+      } else {
+        // Audio: decode with Web Audio API
+        setImportProgress('正在解码音频…');
+        audio = await decodeAudioFile(result.buffer!, result.name);
+      }
+
+      const chunks = chunkAudio(audio, 10, 2);
+      dispatch({ type: 'CLEAR_TRANSCRIPT' });
+
+      let fullText = '';
+      for (let i = 0; i < chunks.length; i++) {
+        setImportProgress(`正在转录… ${i + 1}/${chunks.length} 段`);
+        const text = await window.electronAPI!.transcribeAudio(16000, chunks[i]);
+        if (text) {
+          fullText += text;
+          dispatch({ type: 'SET_TRANSCRIPT', payload: fullText });
+        }
+      }
+      dispatch({ type: 'SET_STATUS_MESSAGE', payload: `转录完成，共 ${chunks.length} 段` });
+    } catch (err: any) {
+      dispatch({ type: 'SET_STATUS_MESSAGE', payload: err?.message || '导入失败' });
+    } finally {
+      setIsImporting(false);
+      setImportProgress('');
+    }
+  }, [isElectron, dispatch]);
+
   if (!visible) return null;
 
   return (
@@ -253,6 +295,18 @@ export default function ExpandedPanel({ visible, settingsVisible, onToggleSettin
           >
             历史
           </button>
+          {isElectron && (
+            <button
+              className="expanded-panel__action-btn"
+              onClick={handleImport}
+              disabled={isImporting}
+              type="button"
+            >
+              {isImporting ? (
+                <>{importProgress || '导入中…'}<span className="spinner" /></>
+              ) : '导入'}
+            </button>
+          )}
           <button className="expanded-panel__action-btn" onClick={handleClear} disabled={isEmpty} type="button">
             清空
           </button>
