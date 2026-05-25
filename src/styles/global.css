@@ -427,23 +427,40 @@ button, select, input, textarea,
 }
 
 .expanded-panel__transcript {
+  display: flex;
+  flex-direction: column;
   min-height: 36px;
+}
+
+.expanded-panel__textarea {
+  width: 100%;
+  min-height: 80px;
   max-height: 220px;
-  overflow-y: auto;
-  line-height: 1.7;
+  padding: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  font: inherit;
   font-size: 0.95rem;
+  line-height: 1.7;
   color: rgba(248, 250, 252, 0.88);
   white-space: pre-wrap;
   word-break: break-word;
+  overflow-y: auto;
 }
 
-.expanded-panel__placeholder {
+.expanded-panel__textarea::placeholder {
   color: var(--text-muted);
   font-size: 0.9rem;
 }
 
-.expanded-panel__final {
-  color: rgba(248, 250, 252, 0.88);
+.expanded-panel__textarea:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.25);
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin: -6px -8px;
 }
 
 .expanded-panel__interim {
