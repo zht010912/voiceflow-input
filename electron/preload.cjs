@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // ASR
   transcribeAudio: (sampleRate, samples) =>
     ipcRenderer.invoke('transcribe-audio', sampleRate, samples),
+  transcribeInterim: (sampleRate, samples) =>
+    ipcRenderer.invoke('transcribe-interim', sampleRate, samples),
   getASRStatus: () => ipcRenderer.invoke('get-asr-status'),
 
   // Type text into active application

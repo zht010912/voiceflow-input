@@ -18,8 +18,8 @@ describe('appReducer', () => {
       expect(initialState.statusMessage).toBeNull();
     });
 
-    it('should contain exactly 8 fields', () => {
-      expect(Object.keys(initialState)).toHaveLength(8);
+    it('should contain exactly 9 fields', () => {
+      expect(Object.keys(initialState)).toHaveLength(9);
     });
   });
 
@@ -199,6 +199,44 @@ describe('appReducer', () => {
       const state = dispatch(prev, { type: 'CLEAR_TRANSCRIPT' });
       expect(state.language).toBe('en-US');
       expect(state.isRecording).toBe(true);
+    });
+  });
+
+  describe('UPDATE_SENTENCE', () => {
+    it('should update text of existing sentence by id', () => {
+      const prev = {
+        ...initialState,
+        sentences: [
+          { id: 'a', text: 'hello' },
+          { id: 'b', text: 'world' },
+        ],
+        transcript: 'helloworld',
+      };
+      const state = dispatch(prev, { type: 'UPDATE_SENTENCE', payload: { id: 'a', text: 'hi' } });
+      expect(state.sentences[0].text).toBe('hi');
+      expect(state.sentences[1].text).toBe('world');
+      expect(state.transcript).toBe('hiworld');
+    });
+
+    it('should recompute transcript from updated sentences', () => {
+      const prev = {
+        ...initialState,
+        sentences: [{ id: 'x', text: 'old' }],
+        transcript: 'old',
+      };
+      const state = dispatch(prev, { type: 'UPDATE_SENTENCE', payload: { id: 'x', text: 'new' } });
+      expect(state.transcript).toBe('new');
+    });
+
+    it('should not modify sentences when id not found', () => {
+      const prev = {
+        ...initialState,
+        sentences: [{ id: 'z', text: 'keep' }],
+        transcript: 'keep',
+      };
+      const state = dispatch(prev, { type: 'UPDATE_SENTENCE', payload: { id: 'missing', text: 'changed' } });
+      expect(state.sentences).toEqual(prev.sentences);
+      expect(state.transcript).toBe('keep');
     });
   });
 
