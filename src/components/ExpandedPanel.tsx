@@ -1,8 +1,14 @@
 import { useCallback, useState, useRef, useEffect } from 'react';
 import { useAppState, useAppDispatch } from '@/context/AppContext';
-import type { ExportFormat } from '@/types';
+import type { ExportFormat, SceneMode } from '@/types';
 import { countWords, generateMarkdown, generateTxt, generateFileName } from '@/services/exportService';
+import { getDailyStats } from '@/services/statsService';
+import { loadHistory, deleteSession } from '@/services/historyService';
+import type { HistorySession } from '@/services/historyService';
 import SettingsPanel from './SettingsPanel';
+
+const SCENE_MODE_KEY = 'voiceflow_scene_mode';
+const SCENE_MODES: SceneMode[] = ['通用', '笔记', '纪要', '面试'];
 
 interface Props {
   visible: boolean;
@@ -19,6 +25,37 @@ export default function ExpandedPanel({ visible, settingsVisible, onToggleSettin
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  // Scene mode
+  const [sceneMode, setSceneMode] = useState<SceneMode>(
+    () => (localStorage.getItem(SCENE_MODE_KEY) as SceneMode) || '通用',
+  );
+  const handleSceneMode = useCallback((mode: SceneMode) => {
+    setSceneMode(mode);
+    localStorage.setItem(SCENE_MODE_KEY, mode);
+  }, []);
+
+  // History
+  const [showHistory, setShowHistory] = useState(false);
+  const [history, setHistory] = useState<HistorySession[]>([]);
+  const handleToggleHistory = useCallback(() => {
+    setShowHistory((v) => {
+      if (!v) setHistory(loadHistory());
+      return !v;
+    });
+  }, []);
+  const handleDeleteSession = useCallback((id: string) => {
+    deleteSession(id);
+    setHistory((prev) => prev.filter((s) => s.id !== id));
+  }, []);
+
+  // Daily stats
+  const [dailyWords, setDailyWords] = useState(() => getDailyStats().totalWords);
+  useEffect(() => {
+    setDailyWords(getDailyStats().totalWords);
+  }, [sentences]);
+
+  // Click outside to close export menu
   useEffect(() => {
     if (!showExportMenu) return;
     const handleClick = (e: MouseEvent) => {
@@ -79,7 +116,6 @@ export default function ExpandedPanel({ visible, settingsVisible, onToggleSettin
         dispatch({ type: 'SET_STATUS_MESSAGE', payload: err?.message || '导出失败' });
       });
     } else {
-      // Web fallback: Blob download
       const content = format === 'markdown' ? generateMarkdown(payload) : generateTxt(payload);
       const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -104,40 +140,80 @@ export default function ExpandedPanel({ visible, settingsVisible, onToggleSettin
 
   return (
     <div className="expanded-panel">
-      {/* ── Full transcript ──────────────────────────────────────────── */}
-      <div className="expanded-panel__transcript">
-        {isEmpty ? (
-          <span className="expanded-panel__placeholder">暂无识别内容</span>
-        ) : (
-          <>
-            <div className="expanded-panel__sentence-list">
-              {sentences.map((s) => (
-                <div key={s.id} className="expanded-panel__sentence-item">
-                  <span className="expanded-panel__sentence-text">{s.text}</span>
-                  <button
-                    className="expanded-panel__sentence-del"
-                    onClick={() => dispatch({ type: 'DELETE_SENTENCE', payload: s.id })}
-                    type="button"
-                    aria-label="删除此句"
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
-            {interimTranscript && (
-              <p className="expanded-panel__interim">
-                <span className="expanded-panel__interim-label">识别中：</span>
-                {interimTranscript}
-              </p>
-            )}
-          </>
-        )}
+      {/* ── Scene selector ───────────────────────────────────────────── */}
+      <div className="scene-selector">
+        {SCENE_MODES.map((mode) => (
+          <button
+            key={mode}
+            className={`scene-btn${sceneMode === mode ? ' scene-btn--active' : ''}`}
+            onClick={() => handleSceneMode(mode)}
+            type="button"
+          >
+            {mode}
+          </button>
+        ))}
       </div>
+
+      {/* ── Transcript or History ─────────────────────────────────────── */}
+      {showHistory ? (
+        <div className="history-panel">
+          {history.length === 0 ? (
+            <span className="history-empty">暂无历史记录</span>
+          ) : (
+            history.map((session) => (
+              <div key={session.id} className="history-item">
+                <div className="history-item__body">
+                  <div className="history-item__meta">
+                    {session.date} · {session.wordCount} 字 · {String(Math.floor(session.duration / 60)).padStart(2, '0')}:{String(session.duration % 60).padStart(2, '0')}
+                  </div>
+                  <div className="history-item__preview">{session.preview}{session.preview.length >= 40 ? '…' : ''}</div>
+                </div>
+                <button
+                  className="history-item__del"
+                  onClick={() => handleDeleteSession(session.id)}
+                  type="button"
+                  aria-label="删除此条记录"
+                >
+                  ×
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      ) : (
+        <div className="expanded-panel__transcript">
+          {isEmpty ? (
+            <span className="expanded-panel__placeholder">暂无识别内容</span>
+          ) : (
+            <>
+              <div className="expanded-panel__sentence-list">
+                {sentences.map((s) => (
+                  <div key={s.id} className="expanded-panel__sentence-item">
+                    <span className="expanded-panel__sentence-text">{s.text}</span>
+                    <button
+                      className="expanded-panel__sentence-del"
+                      onClick={() => dispatch({ type: 'DELETE_SENTENCE', payload: s.id })}
+                      type="button"
+                      aria-label="删除此句"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+              {interimTranscript && (
+                <p className="expanded-panel__interim">
+                  <span className="expanded-panel__interim-label">识别中：</span>
+                  {interimTranscript}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {/* ── Footer: stats + actions ───────────────────────────────────── */}
       <div className="expanded-panel__footer">
-        {/* Stats: word count + recording duration */}
         <div className="expanded-panel__stats">
           {!isEmpty && (
             <>
@@ -152,10 +228,21 @@ export default function ExpandedPanel({ visible, settingsVisible, onToggleSettin
               )}
             </>
           )}
+          {dailyWords > 0 && (
+            <span className="expanded-panel__daily-stats">
+              今日 {dailyWords} 字 · 节省约 {Math.ceil(dailyWords / 200)} 分钟
+            </span>
+          )}
         </div>
 
-        {/* Actions */}
         <div className="expanded-panel__actions">
+          <button
+            className={`expanded-panel__action-btn${showHistory ? ' expanded-panel__action-btn--primary' : ''}`}
+            onClick={handleToggleHistory}
+            type="button"
+          >
+            历史
+          </button>
           <button className="expanded-panel__action-btn" onClick={handleClear} disabled={isEmpty} type="button">
             清空
           </button>

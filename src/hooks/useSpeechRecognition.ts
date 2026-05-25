@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { applyStaticCorrection, applyLLMCorrection, getLLMConfig } from '../services/textCorrection';
+import { applyStaticCorrection } from '../services/textCorrection';
 import { applyPunctuation } from '../services/punctuation';
 import { normalizeText } from '../services/textNormalizer';
 import type { LanguageMode } from '../types';
@@ -146,6 +146,10 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
       let onsetCounter = 0;
       let isSpeaking = false;
       let pendingCount = 0;
+      let specPending = false;
+      let speechEpoch = 0;
+      const SPEC_INTERVAL = 12;
+      let specFrameCount = 0;
 
       function processFrame(frame: Float32Array) {
         const rms = computeRMS(frame);
@@ -191,6 +195,9 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
             if (onsetCounter >= SPEECH_ONSET_FRAMES) {
               // Confirmed speech onset
               isSpeaking = true;
+              speechEpoch++;
+              specFrameCount = 0;
+              specPending = false;
               segmentChunks.length = 0;
               // preSpeechBuffer tail overlaps with onsetBuffer — exclude to avoid duplication
               const preOnsetFrames = preSpeechBuffer.slice(0, -onsetBuffer.length);
@@ -206,6 +213,26 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
             silenceCounter = 0;
             speechFrames++;
             segmentChunks.push(frame);
+
+            // ── Speculative streaming: draft result every ~384ms ────────
+            specFrameCount++;
+            if (specFrameCount >= SPEC_INTERVAL && !specPending && segmentChunks.length > MIN_SPEECH_FRAMES * 2) {
+              specFrameCount = 0;
+              specPending = true;
+              const myEpoch = speechEpoch;
+              const totalLen = segmentChunks.reduce((s, c) => s + c.length, 0);
+              const snapshot = new Float32Array(totalLen);
+              let off = 0;
+              for (const c of segmentChunks) { snapshot.set(c, off); off += c.length; }
+              window.electronAPI!.transcribeInterim(SAMPLE_RATE, snapshot)
+                .then((specText) => {
+                  if (specText && isSpeaking && myEpoch === speechEpoch) {
+                    setInterimTranscript(applyStaticCorrection(specText).corrected);
+                  }
+                  specPending = false;
+                })
+                .catch(() => { specPending = false; });
+            }
           }
         } else {
           // Below threshold
@@ -242,31 +269,11 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
               window.electronAPI!.transcribeAudio(SAMPLE_RATE, segment)
                 .then((text) => {
                   if (text) {
-                    // Phase 1: static correction (sync, zero latency)
                     const staticResult = applyStaticCorrection(text);
                     const phase1Text = normalizeText(applyPunctuation(staticResult.corrected));
-
                     finalTextRef.current += phase1Text;
                     setFinalTranscript(finalTextRef.current);
                     window.electronAPI!.typeText(phase1Text);
-
-                    // Phase 2: LLM correction (background, if configured)
-                    if (getLLMConfig() && staticResult.corrected === text) {
-                      applyLLMCorrection(text).then((llmResult) => {
-                        if (llmResult.changed) {
-                          const phase2Text = normalizeText(applyPunctuation(llmResult.corrected));
-                          if (phase2Text !== phase1Text) {
-                            window.electronAPI!.typeText(phase2Text, phase1Text.length);
-                            if (finalTextRef.current.endsWith(phase1Text)) {
-                              finalTextRef.current = finalTextRef.current.slice(0, -phase1Text.length) + phase2Text;
-                              setFinalTranscript(finalTextRef.current);
-                            }
-                          }
-                        }
-                      }).catch(() => {
-                        // LLM failed silently — phase 1 text already typed
-                      });
-                    }
                   }
                 })
                 .catch((err: any) => {

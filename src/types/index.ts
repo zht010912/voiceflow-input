@@ -2,6 +2,8 @@
 export interface ElectronAPI {
   /** Send an audio segment (16000Hz Float32Array) to sherpa-onnx ASR for recognition */
   transcribeAudio(sampleRate: number, samples: Float32Array): Promise<string>;
+  /** Speculative interim ASR: best-effort, never throws */
+  transcribeInterim(sampleRate: number, samples: Float32Array): Promise<string>;
   /** Check if ASR engine is ready */
   getASRStatus(): Promise<{ ready: boolean }>;
   /** Type text into the currently active application (clipboard + Ctrl+V). Pass replaceLength to delete N chars before pasting (for LLM two-phase replacement). */
@@ -36,6 +38,19 @@ declare global {
 
 /** 语言模式 */
 export type LanguageMode = 'zh-CN' | 'en-US' | 'mixed';
+
+/** 场景模式 */
+export type SceneMode = '通用' | '笔记' | '纪要' | '面试';
+
+/** 历史会话 */
+export interface HistorySession {
+  id: string;
+  date: string;
+  preview: string;
+  sentences: string[];
+  duration: number;
+  wordCount: number;
+}
 
 /** 导出格式 */
 export type ExportFormat = 'markdown' | 'txt';
@@ -92,6 +107,7 @@ export type AppAction =
   | { type: 'APPEND_TRANSCRIPT'; payload: string }
   | { type: 'ADD_SENTENCE'; payload: Sentence }
   | { type: 'DELETE_SENTENCE'; payload: string }
+  | { type: 'UPDATE_SENTENCE'; payload: { id: string; text: string } }
   | { type: 'SET_INTERIM_TRANSCRIPT'; payload: string }
   | { type: 'SET_LANGUAGE'; payload: LanguageMode }
   | { type: 'SET_IS_RECORDING'; payload: boolean }
