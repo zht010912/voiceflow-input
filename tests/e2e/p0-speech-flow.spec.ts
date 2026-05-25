@@ -118,8 +118,8 @@ test.describe('P0 VoiceFlow Speech Recognition Flow', () => {
     await page.locator('.voice-capsule__content').click();
     await expect(page.locator('.expanded-panel__textarea')).toBeVisible();
 
-    // Click clear
-    await page.locator('.expanded-panel__action-btn').first().click();
+    // Click clear (index 1: 历史=0, 清空=1)
+    await page.locator('.expanded-panel__action-btn').nth(1).click();
 
     // Placeholder should return
     await expect(page.locator('.expanded-panel__textarea')).toHaveValue('');
@@ -142,8 +142,8 @@ test.describe('P0 VoiceFlow Speech Recognition Flow', () => {
     // Grant clipboard permission
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 
-    // Click copy (second action btn)
-    await page.locator('.expanded-panel__action-btn').nth(1).click();
+    // Click copy (index 2: 历史=0, 清空=1, 复制=2)
+    await page.locator('.expanded-panel__action-btn').nth(2).click();
 
     // Check status message
     await expect(page.locator('.status-banner')).toContainText('已复制到剪贴板');
@@ -158,11 +158,10 @@ test.describe('P0 VoiceFlow Speech Recognition Flow', () => {
     await page.locator('.voice-capsule__content').click();
     await expect(page.locator('.expanded-panel')).toBeVisible();
 
-    // Copy button should be disabled (no transcript)
-    await expect(page.locator('.expanded-panel__action-btn').first()).toBeDisabled();
+    // 清空/复制/导出 should be disabled when no transcript (skip 历史 at index 0)
     await expect(page.locator('.expanded-panel__action-btn').nth(1)).toBeDisabled();
-    // Export button should also be disabled (no transcript)
     await expect(page.locator('.expanded-panel__action-btn').nth(2)).toBeDisabled();
+    await expect(page.locator('.expanded-panel__action-btn').nth(3)).toBeDisabled();
   });
 
   test('export menu shows format options when transcript is non-empty', async ({ page }) => {
@@ -178,8 +177,8 @@ test.describe('P0 VoiceFlow Speech Recognition Flow', () => {
     await page.locator('.voice-capsule__content').click();
     await expect(page.locator('.expanded-panel')).toBeVisible();
 
-    // Click export button
-    await page.locator('.expanded-panel__action-btn').nth(2).click();
+    // Click export button (index 3: 历史=0, 清空=1, 复制=2, 导出=3)
+    await page.locator('.expanded-panel__action-btn').nth(3).click();
 
     // Export menu should appear with markdown and txt options
     await expect(page.locator('.expanded-panel__export-menu')).toBeVisible();
@@ -203,9 +202,9 @@ test.describe('P0 VoiceFlow Speech Recognition Flow', () => {
     await page.locator('.voice-capsule__btn--stop').click();
     await page.waitForTimeout(600);
 
-    // Open expanded panel and click clear
+    // Open expanded panel and click clear (index 1: 历史=0, 清空=1)
     await page.locator('.voice-capsule__content').click();
-    await page.locator('.expanded-panel__action-btn').first().click();
+    await page.locator('.expanded-panel__action-btn').nth(1).click();
 
     // Should appear
     await expect(page.locator('.status-banner')).toBeVisible();
