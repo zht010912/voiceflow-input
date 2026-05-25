@@ -463,6 +463,63 @@ button, select, input, textarea,
   margin: -6px -8px;
 }
 
+/* ── Sentence list ──────────────────────────────────────────────────── */
+
+.expanded-panel__sentence-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.expanded-panel__sentence-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  border-radius: 6px;
+  padding: 2px 4px;
+  transition: background 0.15s;
+}
+
+.expanded-panel__sentence-item:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.expanded-panel__sentence-text {
+  flex: 1;
+  color: rgba(248, 250, 252, 0.88);
+  line-height: 1.7;
+  word-break: break-word;
+}
+
+.expanded-panel__sentence-del {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.15s, background 0.15s, color 0.15s;
+  padding: 0;
+  line-height: 1;
+}
+
+.expanded-panel__sentence-item:hover .expanded-panel__sentence-del {
+  opacity: 1;
+}
+
+.expanded-panel__sentence-del:hover {
+  background: rgba(248, 113, 113, 0.18);
+  color: var(--danger);
+}
+
 .expanded-panel__interim {
   color: var(--text-muted);
   font-style: italic;
@@ -532,6 +589,27 @@ button, select, input, textarea,
 }
 
 /* ── Action Buttons ─────────────────────────────────────────────────── */
+
+.expanded-panel__footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.expanded-panel__stats {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.expanded-panel__stats-sep {
+  opacity: 0.35;
+}
 
 .expanded-panel__actions {
   display: flex;

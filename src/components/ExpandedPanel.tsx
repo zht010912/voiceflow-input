@@ -11,36 +11,14 @@ interface Props {
 }
 
 export default function ExpandedPanel({ visible, settingsVisible, onToggleSettings }: Props) {
-  const { transcript, interimTranscript, language, duration } = useAppState();
+  const { transcript, interimTranscript, language, duration, sentences } = useAppState();
   const dispatch = useAppDispatch();
-  const isEmpty = !transcript && !interimTranscript;
+  const isEmpty = sentences.length === 0 && !interimTranscript;
   const isElectron = typeof window !== 'undefined' && !!window.electronAPI;
 
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  // ── Draft state for editable textarea ──────────────────────────────
-  const [draft, setDraft] = useState(transcript);
-  const prevTranscriptRef = useRef(transcript);
-
-  useEffect(() => {
-    const prev = prevTranscriptRef.current;
-    if (transcript === '' && prev !== '') {
-      // Cleared externally (new recording)
-      setDraft('');
-    } else if (transcript.startsWith(prev) && transcript.length > prev.length) {
-      // ASR appended — sync draft and keep cursor at end
-      setDraft(transcript);
-    } else if (transcript !== prev) {
-      // Replaced or truncated
-      setDraft(transcript);
-    }
-    prevTranscriptRef.current = transcript;
-  }, [transcript]);
-
-  // Click outside to close export menu
   useEffect(() => {
     if (!showExportMenu) return;
     const handleClick = (e: MouseEvent) => {
@@ -51,12 +29,6 @@ export default function ExpandedPanel({ visible, settingsVisible, onToggleSettin
     document.addEventListener('mousedown', handleClick);
     return () => document.removeEventListener('mousedown', handleClick);
   }, [showExportMenu]);
-
-  const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const value = e.target.value;
-    setDraft(value);
-    dispatch({ type: 'SET_TRANSCRIPT', payload: value });
-  }, [dispatch]);
 
   const handleClear = useCallback(() => {
     if (isEmpty) return;
@@ -134,70 +106,103 @@ export default function ExpandedPanel({ visible, settingsVisible, onToggleSettin
     <div className="expanded-panel">
       {/* ── Full transcript ──────────────────────────────────────────── */}
       <div className="expanded-panel__transcript">
-        <textarea
-          ref={textareaRef}
-          className="expanded-panel__textarea"
-          value={draft}
-          onChange={handleChange}
-          placeholder="暂无识别内容"
-          aria-label="转录文本编辑区"
-        />
-        {interimTranscript && (
-          <p className="expanded-panel__interim">
-            <span className="expanded-panel__interim-label">识别中：</span>
-            {interimTranscript}
-          </p>
+        {isEmpty ? (
+          <span className="expanded-panel__placeholder">暂无识别内容</span>
+        ) : (
+          <>
+            <div className="expanded-panel__sentence-list">
+              {sentences.map((s) => (
+                <div key={s.id} className="expanded-panel__sentence-item">
+                  <span className="expanded-panel__sentence-text">{s.text}</span>
+                  <button
+                    className="expanded-panel__sentence-del"
+                    onClick={() => dispatch({ type: 'DELETE_SENTENCE', payload: s.id })}
+                    type="button"
+                    aria-label="删除此句"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+            {interimTranscript && (
+              <p className="expanded-panel__interim">
+                <span className="expanded-panel__interim-label">识别中：</span>
+                {interimTranscript}
+              </p>
+            )}
+          </>
         )}
       </div>
 
-      {/* ── Actions ──────────────────────────────────────────────────── */}
-      <div className="expanded-panel__actions">
-        <button className="expanded-panel__action-btn" onClick={handleClear} disabled={isEmpty} type="button">
-          清空
-        </button>
-        <button className="expanded-panel__action-btn" onClick={handleCopy} disabled={!transcript} type="button">
-          复制
-        </button>
-        <div className="expanded-panel__export-wrapper" ref={menuRef}>
-          <button
-            className="expanded-panel__action-btn"
-            onClick={() => setShowExportMenu((v) => !v)}
-            disabled={!transcript || isExporting}
-            type="button"
-          >
-            {isExporting ? '导出中…' : '导出'}
-          </button>
-          {showExportMenu && (
-            <div className="expanded-panel__export-menu">
-              <button
-                className="expanded-panel__export-menu-item"
-                onClick={() => handleExport('markdown')}
-                type="button"
-              >
-                Markdown
-              </button>
-              <button
-                className="expanded-panel__export-menu-item"
-                onClick={() => handleExport('txt')}
-                type="button"
-              >
-                TXT
-              </button>
-            </div>
+      {/* ── Footer: stats + actions ───────────────────────────────────── */}
+      <div className="expanded-panel__footer">
+        {/* Stats: word count + recording duration */}
+        <div className="expanded-panel__stats">
+          {!isEmpty && (
+            <>
+              <span>{countWords(transcript)} 词</span>
+              {duration > 0 && (
+                <>
+                  <span className="expanded-panel__stats-sep">·</span>
+                  <span>
+                    {String(Math.floor(duration / 60)).padStart(2, '0')}:{String(duration % 60).padStart(2, '0')}
+                  </span>
+                </>
+              )}
+            </>
           )}
         </div>
-        <button
-          className={`expanded-panel__action-btn${settingsVisible ? ' expanded-panel__action-btn--primary' : ''}`}
-          onClick={onToggleSettings}
-          type="button"
-        >
-          设置
-        </button>
-        {isElectron && (
-          <button className="expanded-panel__action-btn expanded-panel__action-btn--quit" onClick={handleQuit} type="button">
-            退出
+
+        {/* Actions */}
+        <div className="expanded-panel__actions">
+          <button className="expanded-panel__action-btn" onClick={handleClear} disabled={isEmpty} type="button">
+            清空
           </button>
-        )}
+          <button className="expanded-panel__action-btn" onClick={handleCopy} disabled={!transcript} type="button">
+            复制
+          </button>
+          <div className="expanded-panel__export-wrapper" ref={menuRef}>
+            <button
+              className="expanded-panel__action-btn"
+              onClick={() => setShowExportMenu((v) => !v)}
+              disabled={!transcript || isExporting}
+              type="button"
+            >
+              {isExporting ? '导出中…' : '导出'}
+            </button>
+            {showExportMenu && (
+              <div className="expanded-panel__export-menu">
+                <button
+                  className="expanded-panel__export-menu-item"
+                  onClick={() => handleExport('markdown')}
+                  type="button"
+                >
+                  Markdown
+                </button>
+                <button
+                  className="expanded-panel__export-menu-item"
+                  onClick={() => handleExport('txt')}
+                  type="button"
+                >
+                  TXT
+                </button>
+              </div>
+            )}
+          </div>
+          <button
+            className={`expanded-panel__action-btn${settingsVisible ? ' expanded-panel__action-btn--primary' : ''}`}
+            onClick={onToggleSettings}
+            type="button"
+          >
+            设置
+          </button>
+          {isElectron && (
+            <button className="expanded-panel__action-btn expanded-panel__action-btn--quit" onClick={handleQuit} type="button">
+              退出
+            </button>
+          )}
+        </div>
       </div>
 
       {/* ── Settings ─────────────────────────────────────────────────── */}

@@ -25,11 +25,21 @@ const MIN_SPEECH_THRESHOLD = 0.010;
 const SPEECH_START_RATIO = 4.0;
 const SPEECH_END_RATIO = 1.8;
 const CALIBRATION_FRAMES = 30;
-const SILENCE_CUT_FRAMES = 16;
 const TAIL_TRIM_FRAMES = 4;
 const MIN_SPEECH_FRAMES = 10;
 const PRE_SPEECH_BUFFER = 4;
 const SPEECH_ONSET_FRAMES = 3;
+
+const VAD_SENSITIVITY_KEY = 'voiceflow_vad_sensitivity';
+
+function getSilenceCutFrames(): number {
+  const level = typeof localStorage !== 'undefined'
+    ? localStorage.getItem(VAD_SENSITIVITY_KEY) || '中'
+    : '中';
+  if (level === '快') return 8;
+  if (level === '慢') return 14;
+  return 10;
+}
 
 // ── Web Speech API helpers ────────────────────────────────────────────
 
@@ -122,8 +132,7 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
       audioCtxRef.current = audioCtx;
 
       const source = audioCtx.createMediaStreamSource(stream);
-      const processor = audioCtx.createScriptProcessor(FRAME_SIZE, 1, 1);
-
+      const SILENCE_CUT = getSilenceCutFrames();
       const noiseSamples: number[] = [];
       let noiseFloor = 0;
       let startThreshold = MIN_SPEECH_THRESHOLD;
@@ -138,11 +147,7 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
       let isSpeaking = false;
       let pendingCount = 0;
 
-      processor.onaudioprocess = (e: AudioProcessingEvent) => {
-        if (abortRef.current) return;
-
-        const input = e.inputBuffer.getChannelData(0);
-        const frame = new Float32Array(input);
+      function processFrame(frame: Float32Array) {
         const rms = computeRMS(frame);
 
         // Pre-speech ring buffer (always maintained)
@@ -214,7 +219,7 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
             silenceCounter++;
             segmentChunks.push(frame);
 
-            if (silenceCounter >= SILENCE_CUT_FRAMES && rms < endThreshold && speechFrames >= MIN_SPEECH_FRAMES) {
+            if (silenceCounter >= SILENCE_CUT && rms < endThreshold && speechFrames >= MIN_SPEECH_FRAMES) {
               isSpeaking = false;
 
               const trimFrames = Math.min(silenceCounter, TAIL_TRIM_FRAMES);
@@ -278,10 +283,28 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
             }
           }
         }
-      };
+      }
 
-      source.connect(processor);
-      processor.connect(audioCtx.destination);
+      // ── Wire audio: try AudioWorklet → fall back to ScriptProcessor ──
+      try {
+        const workletUrl = new URL('./audio-processor.worklet.js', window.location.href).href;
+        await audioCtx.audioWorklet.addModule(workletUrl);
+        const workletNode = new AudioWorkletNode(audioCtx, 'audio-processor');
+        workletNode.port.onmessage = (e: MessageEvent) => {
+          if (abortRef.current) return;
+          processFrame(e.data.samples);
+        };
+        source.connect(workletNode);
+        workletNode.connect(audioCtx.destination);
+      } catch {
+        const processor = audioCtx.createScriptProcessor(FRAME_SIZE, 1, 1);
+        processor.onaudioprocess = (e: AudioProcessingEvent) => {
+          if (abortRef.current) return;
+          processFrame(new Float32Array(e.inputBuffer.getChannelData(0)));
+        };
+        source.connect(processor);
+        processor.connect(audioCtx.destination);
+      }
 
       setIsListening(true);
       setError(null);

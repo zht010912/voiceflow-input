@@ -67,7 +67,7 @@ export default function VoiceCapsule({ onToggleExpand }: Props) {
     if (finalTranscript && finalTranscript !== prevFinalRef.current) {
       const newText = finalTranscript.slice(prevFinalRef.current.length);
       if (newText) {
-        dispatch({ type: 'APPEND_TRANSCRIPT', payload: newText });
+        dispatch({ type: 'ADD_SENTENCE', payload: { id: Date.now().toString(36) + Math.random().toString(36).slice(2), text: newText } });
       }
       prevFinalRef.current = finalTranscript;
     }
