@@ -24,11 +24,13 @@ const FRAME_SIZE = 512;
 const MIN_SPEECH_THRESHOLD = 0.010;
 const SPEECH_START_RATIO = 4.0;
 const SPEECH_END_RATIO = 1.8;
-const CALIBRATION_FRAMES = 30;
+const CALIBRATION_FRAMES = 20;  // ~0.64s at 512 samples @ 16kHz
 const TAIL_TRIM_FRAMES = 4;
 const MIN_SPEECH_FRAMES = 10;
 const PRE_SPEECH_BUFFER = 4;
 const SPEECH_ONSET_FRAMES = 3;
+const MAX_SEGMENT_FRAMES = 250;  // ~8s max per segment, prevents ASR context overflow from AI reading
+const OVERLAP_FRAMES = 16;       // ~0.5s cross-boundary overlap, prevents word loss at force-cut edges
 
 const VAD_SENSITIVITY_KEY = 'voiceflow_vad_sensitivity';
 
@@ -76,6 +78,9 @@ function computeRMS(samples: Float32Array): number {
   return Math.sqrt(sum / samples.length);
 }
 
+// ── Module-level noise floor cache (avoids recalibration on subsequent recordings) ──
+let cachedNoiseFloor = 0;
+
 // ── Hook ──────────────────────────────────────────────────────────────
 
 export default function useSpeechRecognition(): SpeechRecognitionState & SpeechRecognitionActions {
@@ -85,6 +90,7 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
   const finalTextRef = useRef('');
   const shouldRestartRef = useRef(false);
   const abortRef = useRef(false);
+  const flushRef = useRef<(() => Promise<void>) | null>(null);
 
   const [finalTranscript, setFinalTranscript] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
@@ -160,22 +166,35 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
 
         // ── Calibration phase ──────────────────────────────────────────
         if (!calibrated) {
-          noiseSamples.push(rms);
-          // Skip frames with abnormally high energy (likely speech during calibration)
-          if (noiseSamples.length >= 4) {
-            const noiseAvg = noiseSamples.reduce((a, b) => a + b, 0) / noiseSamples.length;
-            if (rms > noiseAvg * 5) {
-              noiseSamples.pop();
-              return;
-            }
-          }
-          if (noiseSamples.length >= CALIBRATION_FRAMES) {
-            noiseFloor = noiseSamples.reduce((a, b) => a + b, 0) / noiseSamples.length;
+          // Reuse cached noise floor from previous recording (same session)
+          if (cachedNoiseFloor > 0) {
+            noiseFloor = cachedNoiseFloor;
             startThreshold = Math.max(noiseFloor * SPEECH_START_RATIO, MIN_SPEECH_THRESHOLD);
             endThreshold = Math.max(noiseFloor * SPEECH_END_RATIO, MIN_SPEECH_THRESHOLD * 0.6);
             calibrated = true;
+          } else {
+            noiseSamples.push(rms);
+            if (noiseSamples.length >= 4) {
+              const noiseAvg = noiseSamples.reduce((a, b) => a + b, 0) / noiseSamples.length;
+              if (rms > noiseAvg * 5) {
+                // Speech detected — finalize calibration early with existing samples
+                noiseFloor = noiseAvg;
+                startThreshold = Math.max(noiseFloor * SPEECH_START_RATIO, MIN_SPEECH_THRESHOLD);
+                endThreshold = Math.max(noiseFloor * SPEECH_END_RATIO, MIN_SPEECH_THRESHOLD * 0.6);
+                calibrated = true;
+                cachedNoiseFloor = noiseFloor;
+                // Fall through — process this frame as speech onset
+              }
+            }
+            if (!calibrated && noiseSamples.length >= CALIBRATION_FRAMES) {
+              noiseFloor = noiseSamples.reduce((a, b) => a + b, 0) / noiseSamples.length;
+              startThreshold = Math.max(noiseFloor * SPEECH_START_RATIO, MIN_SPEECH_THRESHOLD);
+              endThreshold = Math.max(noiseFloor * SPEECH_END_RATIO, MIN_SPEECH_THRESHOLD * 0.6);
+              calibrated = true;
+              cachedNoiseFloor = noiseFloor;
+            }
           }
-          return;
+          if (!calibrated) return;
         }
 
         // ── Adaptive noise baseline (EMA, updates only when silent) ────
@@ -214,7 +233,51 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
             speechFrames++;
             segmentChunks.push(frame);
 
-            // ── Speculative streaming: draft result every ~384ms ────────
+            // ── Max segment duration force-cut (prevents ASR truncation during continuous speech / AI reading) ──
+            if (speechFrames >= MAX_SEGMENT_FRAMES) {
+              isSpeaking = false;
+              speechEpoch++;
+              const tailFrames = Math.min(OVERLAP_FRAMES, segmentChunks.length - MIN_SPEECH_FRAMES);
+              const speechChunks = tailFrames > 0 ? segmentChunks.slice(0, -tailFrames) : segmentChunks.slice();
+              const overlapChunks = tailFrames > 0 ? segmentChunks.slice(-tailFrames) : [];
+
+              const totalLen = speechChunks.reduce((s, c) => s + c.length, 0);
+              if (totalLen > 0) {
+                const segment = new Float32Array(totalLen);
+                let off = 0;
+                for (const c of speechChunks) { segment.set(c, off); off += c.length; }
+                pendingCount++;
+                const textPromise = window.electronAPI!.transcribeAudio(SAMPLE_RATE, segment);
+                if (textPromise) {
+                  textPromise.then((text: string) => {
+                    if (text) {
+                      const staticResult = applyStaticCorrection(text);
+                      const phase1Text = normalizeText(applyPunctuation(staticResult.corrected));
+                      finalTextRef.current += phase1Text;
+                      setFinalTranscript(finalTextRef.current);
+                      window.electronAPI!.typeText(phase1Text);
+                    }
+                  }).catch((err: any) => {
+                    setError(err.message || '识别失败');
+                  }).finally(() => {
+                    pendingCount--;
+                    if (pendingCount === 0) setInterimTranscript('');
+                  });
+                }
+              }
+
+              // Preserve overlap for next segment
+              segmentChunks.length = 0;
+              if (overlapChunks.length > 0) segmentChunks.push(...overlapChunks);
+              silenceCounter = 0;
+              speechFrames = overlapChunks.length;
+
+              // Reset noise floor so next speech onset is detectable
+              noiseFloor = Math.max(noiseFloor * 0.5, 0.001);
+              startThreshold = Math.max(noiseFloor * SPEECH_START_RATIO, MIN_SPEECH_THRESHOLD);
+              endThreshold = Math.max(noiseFloor * SPEECH_END_RATIO, MIN_SPEECH_THRESHOLD * 0.6);
+              return;
+            }
             specFrameCount++;
             if (specFrameCount >= SPEC_INTERVAL && !specPending && segmentChunks.length > MIN_SPEECH_FRAMES * 2) {
               specFrameCount = 0;
@@ -287,10 +350,50 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
               segmentChunks.length = 0;
               silenceCounter = 0;
               speechFrames = 0;
+
+              // Reset noise floor so next speech onset is detectable
+              noiseFloor = Math.max(noiseFloor * 0.5, 0.001);
+              startThreshold = Math.max(noiseFloor * SPEECH_START_RATIO, MIN_SPEECH_THRESHOLD);
+              endThreshold = Math.max(noiseFloor * SPEECH_END_RATIO, MIN_SPEECH_THRESHOLD * 0.6);
             }
           }
         }
       }
+
+      // ── Flush remaining speech on stop (avoids tail loss) ─────────
+      flushRef.current = async () => {
+        if (!isSpeaking || segmentChunks.length === 0) return;
+        isSpeaking = false;
+        const totalLen = segmentChunks.reduce((s, c) => s + c.length, 0);
+        if (totalLen > 0) {
+          const segment = new Float32Array(totalLen);
+          let off = 0;
+          for (const c of segmentChunks) { segment.set(c, off); off += c.length; }
+          pendingCount++;
+          try {
+            const text = await window.electronAPI!.transcribeAudio(SAMPLE_RATE, segment);
+            if (text) {
+              const staticResult = applyStaticCorrection(text);
+              const phase1Text = normalizeText(applyPunctuation(staticResult.corrected));
+              finalTextRef.current += phase1Text;
+              setFinalTranscript(finalTextRef.current);
+              window.electronAPI!.typeText(phase1Text);
+            }
+          } catch (err: any) {
+            setError(err.message || '识别失败');
+          } finally {
+            pendingCount--;
+          }
+        }
+        segmentChunks.length = 0;
+        setInterimTranscript('');
+
+        // Wait up to 2s for in-flight ASR to settle
+        const deadline = Date.now() + 2000;
+        while (pendingCount > 0 && Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+      };
 
       // ── Wire audio: try AudioWorklet → fall back to ScriptProcessor ──
       try {
@@ -329,7 +432,13 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
     }
   }, []);
 
-  const stopElectron = useCallback(() => {
+  const stopElectron = useCallback(async () => {
+    // Flush remaining speech segment before tearing down
+    if (flushRef.current) {
+      await flushRef.current();
+      flushRef.current = null;
+    }
+
     abortRef.current = true;
 
     if (streamRef.current) {
