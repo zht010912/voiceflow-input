@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // ASR
   transcribeAudio: (sampleRate, samples) =>
     ipcRenderer.invoke('transcribe-audio', sampleRate, samples),
+  transcribeInterim: (sampleRate, samples) =>
+    ipcRenderer.invoke('transcribe-interim', sampleRate, samples),
   getASRStatus: () => ipcRenderer.invoke('get-asr-status'),
 
   // Type text into active application
@@ -37,4 +39,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Export transcript (Markdown / TXT)
   exportTranscript: (payload) => ipcRenderer.invoke('export-transcript', payload),
   getExportSettings: () => ipcRenderer.invoke('get-export-settings'),
+
+  // Import audio/video file for offline transcription
+  selectFile: () => ipcRenderer.invoke('select-file'),
 });

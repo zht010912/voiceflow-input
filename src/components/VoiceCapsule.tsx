@@ -1,8 +1,17 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import useSpeechRecognition from '@/hooks/useSpeechRecognition';
 import { useAppState, useAppDispatch } from '@/context/AppContext';
+import { getLLMConfig, streamLLMCorrection } from '@/services/textCorrection';
+import { applyPunctuation } from '@/services/punctuation';
+import { normalizeText } from '@/services/textNormalizer';
+import { countWords } from '@/services/exportService';
+import { saveSession } from '@/services/historyService';
+import { addDailyWords } from '@/services/statsService';
+import type { SceneMode } from '@/types';
 import StatusOrb from './StatusOrb';
 import Waveform from './Waveform';
+
+const SCENE_MODE_KEY = 'voiceflow_scene_mode';
 
 type CapsuleState = 'idle' | 'recording' | 'processing' | 'result' | 'error';
 
@@ -50,11 +59,15 @@ interface Props {
 
 export default function VoiceCapsule({ onToggleExpand }: Props) {
   const dispatch = useAppDispatch();
-  const { language } = useAppState();
+  const { language, sentences, transcript, error: appError } = useAppState();
   const { isListening, isSupported, error, finalTranscript, interimTranscript, startListening, stopListening } = useSpeechRecognition();
 
   const prevFinalRef = useRef('');
   const prevListeningRef = useRef(false);
+  const sentencesRef = useRef(sentences);
+  const isElectron = typeof window !== 'undefined' && !!window.electronAPI;
+
+  useEffect(() => { sentencesRef.current = sentences; }, [sentences]);
 
   // Local state
   const [elapsed, setElapsed] = useState(0);
@@ -67,11 +80,27 @@ export default function VoiceCapsule({ onToggleExpand }: Props) {
     if (finalTranscript && finalTranscript !== prevFinalRef.current) {
       const newText = finalTranscript.slice(prevFinalRef.current.length);
       if (newText) {
-        dispatch({ type: 'APPEND_TRANSCRIPT', payload: newText });
+        const id = Date.now().toString(36) + Math.random().toString(36).slice(2);
+        dispatch({ type: 'ADD_SENTENCE', payload: { id, text: newText } });
+
+        // LLM streaming correction (if configured)
+        if (getLLMConfig()) {
+          const sceneMode = (localStorage.getItem(SCENE_MODE_KEY) || '通用') as SceneMode;
+          streamLLMCorrection(newText, (accumulated) => {
+            dispatch({ type: 'UPDATE_SENTENCE', payload: { id, text: accumulated } });
+          }, sceneMode).then((result) => {
+            if (result.changed && result.corrected !== newText) {
+              const phase1Text = normalizeText(applyPunctuation(newText));
+              const final = normalizeText(applyPunctuation(result.corrected));
+              dispatch({ type: 'UPDATE_SENTENCE', payload: { id, text: final } });
+              if (isElectron) window.electronAPI!.typeText(final, phase1Text.length);
+            }
+          }).catch(() => { /* LLM failed silently, phase1 text remains */ });
+        }
       }
       prevFinalRef.current = finalTranscript;
     }
-  }, [finalTranscript, dispatch]);
+  }, [finalTranscript, dispatch, isElectron]);
 
   // ── Clear on new recording start ─────────────────────────────────────
   useEffect(() => {
@@ -121,6 +150,13 @@ export default function VoiceCapsule({ onToggleExpand }: Props) {
       dispatch({ type: 'SET_DURATION', payload: elapsed });
       setIsProcessing(true);
       setTimeout(() => setIsProcessing(false), 400);
+      // Save session to history and update daily stats
+      const sns = sentencesRef.current;
+      if (sns.length > 0) {
+        const texts = sns.map((s) => s.text);
+        saveSession(texts, elapsed);
+        addDailyWords(countWords(texts.join('')));
+      }
     } else {
       dispatch({ type: 'CLEAR_TRANSCRIPT' });
       dispatch({ type: 'SET_ERROR', payload: null });
@@ -134,7 +170,6 @@ export default function VoiceCapsule({ onToggleExpand }: Props) {
   }, [startListening, language, dispatch]);
 
   // ── Determine UI state ───────────────────────────────────────────────
-  const { transcript, error: appError } = useAppState();
   const effectiveError = error || appError;
 
   let capsuleState: CapsuleState;

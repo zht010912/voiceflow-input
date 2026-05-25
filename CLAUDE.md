@@ -28,6 +28,19 @@ Electron | React 18 | Vite 5 | TypeScript 5 | sherpa-onnx (离线 ASR) | CSS Var
 - 识别模式：VAD 实时分句（点击开始录音 → 说话中 VAD 自动检测停顿切句 → 逐句离线识别上屏 → 点击停止结束）
 - SenseVoice 模型自动检测语言，无需手动切换（zh/en/ja/ko/yue）
 
+## 跨平台协作
+
+VoiceFlow 基于 Electron，天然支持 Windows/macOS 双平台。**一份代码，两个平台，功能一致。**
+
+- 渲染进程（React/TypeScript/CSS）：100% 跨平台，无需任何平台判断
+- 主进程（Node.js/Electron）：99% 跨平台，仅系统 API 调用处需分支处理
+- 平台差异规范：涉及系统 API 时使用 `process.platform` 分支：
+  - `win32` — Windows（PowerShell、注册表等）
+  - `darwin` — macOS（osascript、AppleScript 等）
+- 队友 PR merge 后，在自己的平台上跑一遍验证，确认对方改动没破坏自己平台的功能
+- 构建产物：同一份代码，electron-builder 在 Windows 上打出 .exe，在 macOS 上打出 .dmg
+- GitHub Release 同时提供两个平台的安装包
+
 ## 目录结构
 ```
 electron/
@@ -104,6 +117,12 @@ scripts/
   git checkout dev
   git pull origin dev   # 如果网络不通，用 gh auth setup-git 后再试
   git checkout -b feature/<功能名>
+  ```
+- 如果队友刚 merge 了 PR 到 dev，先在自己的平台上验证队友的改动：
+  ```bash
+  npm install          # 队友可能更新了依赖
+  npx tsc --noEmit     # 确认类型无错误
+  npm run test:run     # 确认测试全过
   ```
 
 ### 环节 1：静态检查 + 测试

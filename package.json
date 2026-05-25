@@ -2,7 +2,7 @@
   "name": "voiceflow-input",
   "private": true,
   "version": "0.1.0",
-  "main": "electron/main.cjs",
+  "main": "electron/main.mjs",
   "description": "VoiceFlow｜智能语音输入助手 — 面向多场景文本输入的智能语音输入法原型",
   "type": "module",
   "scripts": {
@@ -20,6 +20,7 @@
     "test:all": "npm run typecheck && npm run build && npm run test:run && npm run test:e2e"
   },
   "dependencies": {
+    "ffmpeg-static": "^5.3.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "sherpa-onnx": "^1.13.2"
@@ -27,7 +28,7 @@
   "devDependencies": {
     "@playwright/test": "^1.60.0",
     "@testing-library/jest-dom": "^6.9.1",
-        "@types/react": "^18.3.12",
+    "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.2.1",

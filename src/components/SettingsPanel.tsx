@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { configureLLM } from '../services/textCorrection';
+import { configureLLM, getCustomWords, saveCustomWords } from '../services/textCorrection';
+import type { CustomWord } from '../services/textCorrection';
 
 // ── Hotkey logic ──────────────────────────────────────────────────────
 
@@ -31,7 +32,7 @@ interface ProviderDef {
 
 const PROVIDERS: ProviderDef[] = [
   { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', defaultModel: 'gpt-4o-mini', models: ['gpt-4.1-mini', 'gpt-4.1', 'gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo'] },
-  { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', defaultModel: 'deepseek-v4-flash', models: ['deepseek-v4-flash', 'deepseek-v4-pro'] },
+  { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', defaultModel: 'deepseek-chat', models: ['deepseek-chat', 'deepseek-reasoner'] },
   { id: 'siliconflow', name: '硅基流动 (SiliconFlow)', baseUrl: 'https://api.siliconflow.cn/v1', defaultModel: 'Qwen/Qwen3.6-8B', models: ['Qwen/Qwen3.6-8B', 'Qwen/Qwen3.5-8B', 'Qwen/Qwen2.5-72B-Instruct', 'deepseek-ai/DeepSeek-R1', 'deepseek-ai/DeepSeek-V3'] },
   { id: 'moonshot', name: '月之暗面 (Moonshot)', baseUrl: 'https://api.moonshot.cn/v1', defaultModel: 'moonshot-v1-8k', models: ['moonshot-v1-8k', 'moonshot-v1-32k', 'moonshot-v1-128k', 'kimi-latest'] },
   { id: 'zhipu', name: '智谱 (Zhipu)', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', defaultModel: 'glm-4-flash', models: ['glm-4-flash', 'glm-4-air', 'glm-4', 'glm-4-plus'] },
@@ -100,6 +101,41 @@ export default function SettingsPanel({ visible }: Props) {
   const [local, setLocal] = useState<LocalSettings>(loadLocal);
   const [envKeys, setEnvKeys] = useState<Record<string, string>>({});
   const [llmSaved, setLlmSaved] = useState(false);
+
+  // VAD sensitivity state
+  const VAD_SENSITIVITY_KEY = 'voiceflow_vad_sensitivity';
+  type SensitivityLevel = '快' | '中' | '慢';
+  const [vadSensitivity, setVadSensitivity] = useState<SensitivityLevel>(() => {
+    const stored = localStorage.getItem(VAD_SENSITIVITY_KEY);
+    return (stored === '快' || stored === '慢') ? stored : '中';
+  });
+
+  const handleVadSensitivity = useCallback((level: SensitivityLevel) => {
+    setVadSensitivity(level);
+    localStorage.setItem(VAD_SENSITIVITY_KEY, level);
+  }, []);
+
+  // Custom words state
+  const [customWords, setCustomWords] = useState<CustomWord[]>(() => getCustomWords());
+  const [cwFrom, setCwFrom] = useState('');
+  const [cwTo, setCwTo] = useState('');
+
+  const handleAddCustomWord = useCallback(() => {
+    const from = cwFrom.trim();
+    const to = cwTo.trim();
+    if (!from || !to) return;
+    const updated = [...customWords, { from, to }];
+    setCustomWords(updated);
+    saveCustomWords(updated);
+    setCwFrom('');
+    setCwTo('');
+  }, [cwFrom, cwTo, customWords]);
+
+  const handleDeleteCustomWord = useCallback((index: number) => {
+    const updated = customWords.filter((_, i) => i !== index);
+    setCustomWords(updated);
+    saveCustomWords(updated);
+  }, [customWords]);
 
   // Init hotkey
   useEffect(() => {
@@ -202,6 +238,24 @@ export default function SettingsPanel({ visible }: Props) {
           </div>
         </div>
 
+        {/* ── VAD Sensitivity ──────────────────────────────── */}
+        <div className="settings-section">
+          <span className="settings-label">切句速度</span>
+          <div className="settings-row">
+            {(['快', '中', '慢'] as const).map((level) => (
+              <button
+                key={level}
+                className={`btn settings-sm-btn ${vadSensitivity === level ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => handleVadSensitivity(level)}
+                type="button"
+              >
+                {level}
+              </button>
+            ))}
+          </div>
+          <span className="expanded-panel__hint">快=0.25s · 中=0.32s · 慢=0.45s，下次录音起效</span>
+        </div>
+
         {/* ── LLM ────────────────────────────────────────────── */}
         <div className="settings-section">
           <div className="settings-row">
@@ -258,6 +312,57 @@ export default function SettingsPanel({ visible }: Props) {
               </div>
             </div>
           )}
+        </div>
+        {/* ── Custom hot-words ─────────────────────────────── */}
+        <div className="settings-section">
+          <span className="settings-label">自定义纠错词</span>
+          <div className="settings-fields">
+            <div className="settings-row">
+              <input
+                className="settings-input"
+                value={cwFrom}
+                onChange={(e) => setCwFrom(e.target.value)}
+                placeholder="说的词"
+                style={{ flex: 1, minWidth: 0 }}
+              />
+              <span style={{ flexShrink: 0, color: 'var(--text-muted)' }}>→</span>
+              <input
+                className="settings-input"
+                value={cwTo}
+                onChange={(e) => setCwTo(e.target.value)}
+                placeholder="替换为"
+                style={{ flex: 1, minWidth: 0 }}
+              />
+              <button
+                className="btn btn-primary settings-sm-btn"
+                onClick={handleAddCustomWord}
+                type="button"
+                disabled={!cwFrom.trim() || !cwTo.trim()}
+                style={{ flexShrink: 0 }}
+              >
+                添加
+              </button>
+            </div>
+            {customWords.length === 0 ? (
+              <span className="expanded-panel__hint">暂无自定义词条，录音时自动应用</span>
+            ) : (
+              customWords.map((cw, i) => (
+                <div key={i} className="settings-row settings-custom-word-row">
+                  <span className="settings-hotkey-value" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{cw.from}</span>
+                  <span style={{ color: 'var(--text-muted)', flexShrink: 0 }}>→</span>
+                  <span className="settings-hotkey-value" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{cw.to}</span>
+                  <button
+                    className="btn btn-secondary settings-sm-btn"
+                    onClick={() => handleDeleteCustomWord(i)}
+                    type="button"
+                    style={{ flexShrink: 0 }}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       </div>
     </div>
