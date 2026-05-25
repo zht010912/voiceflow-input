@@ -983,6 +983,121 @@ button, select, input, textarea,
 }
 
 /* ══════════════════════════════════════════════════════════════════════
+   Scene selector
+   ══════════════════════════════════════════════════════════════════════ */
+
+.scene-selector {
+  display: flex;
+  gap: 6px;
+  padding: 4px 0 8px;
+  border-bottom: 1px solid var(--glass-border);
+  margin-bottom: 4px;
+}
+
+.scene-btn {
+  flex: 1;
+  padding: 5px 0;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  border: 1px solid var(--glass-border);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.scene-btn:hover {
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.scene-btn--active {
+  background: rgba(129, 140, 248, 0.15);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   Daily stats
+   ══════════════════════════════════════════════════════════════════════ */
+
+.expanded-panel__daily-stats {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   History panel
+   ══════════════════════════════════════════════════════════════════════ */
+
+.history-panel {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.history-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.history-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.history-item:last-child {
+  border-bottom: none;
+}
+
+.history-item__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-item__meta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-bottom: 3px;
+  font-family: var(--font-mono);
+}
+
+.history-item__preview {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.history-item__del {
+  flex-shrink: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 1rem;
+  cursor: pointer;
+  padding: 0 2px;
+  line-height: 1;
+  opacity: 0.5;
+  transition: opacity 0.15s, color 0.15s;
+}
+
+.history-item__del:hover {
+  color: var(--danger);
+  opacity: 1;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
    Responsive
    ══════════════════════════════════════════════════════════════════════ */
 

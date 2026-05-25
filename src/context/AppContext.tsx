@@ -27,6 +27,12 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       const sentences = state.sentences.filter((s) => s.id !== action.payload);
       return { ...state, sentences, transcript: sentences.map((s) => s.text).join('') };
     }
+    case 'UPDATE_SENTENCE': {
+      const sentences = state.sentences.map((s) =>
+        s.id === action.payload.id ? { ...s, text: action.payload.text } : s
+      );
+      return { ...state, sentences, transcript: sentences.map((s) => s.text).join('') };
+    }
     case 'SET_INTERIM_TRANSCRIPT':
       return { ...state, interimTranscript: action.payload };
     case 'SET_LANGUAGE':
