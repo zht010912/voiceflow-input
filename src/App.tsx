@@ -3,10 +3,10 @@ import VoiceCapsule from '@/components/VoiceCapsule';
 import ExpandedPanel from '@/components/ExpandedPanel';
 import { useAppState, useAppDispatch } from '@/context/AppContext';
 
-const CAPSULE_HEIGHT = 172;
+const CAPSULE_HEIGHT = 152;
 const EXPANDED_HEIGHT = 560;
 const EXPANDED_WITH_SETTINGS_HEIGHT = 780;
-const WINDOW_WIDTH = 760;
+const WINDOW_WIDTH = 728;
 
 function StatusBanner() {
   const { statusMessage } = useAppState();

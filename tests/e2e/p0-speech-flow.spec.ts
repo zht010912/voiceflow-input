@@ -81,7 +81,7 @@ test.describe('P0 VoiceFlow Speech Recognition Flow', () => {
 
     // Expanded panel should show the transcript
     await expect(page.locator('.expanded-panel')).toBeVisible();
-    await expect(page.locator('.expanded-panel__final')).toContainText('我今天想去吃饭');
+    await expect(page.locator('.expanded-panel__textarea')).toContainText('我今天想去吃饭');
   });
 
   test('mock final result accumulates without duplication', async ({ page }) => {
@@ -100,7 +100,7 @@ test.describe('P0 VoiceFlow Speech Recognition Flow', () => {
     // Open expanded panel
     await page.locator('.voice-capsule__content').click();
 
-    const fullText = await page.locator('.expanded-panel__final').textContent();
+    const fullText = await page.locator('.expanded-panel__textarea').textContent();
     expect(fullText).toContain('我今天想去吃饭');
     // Should NOT show duplication
     expect(fullText).not.toContain('我今天想我今天想');
@@ -116,13 +116,13 @@ test.describe('P0 VoiceFlow Speech Recognition Flow', () => {
 
     // Open expanded panel
     await page.locator('.voice-capsule__content').click();
-    await expect(page.locator('.expanded-panel__final')).toBeVisible();
+    await expect(page.locator('.expanded-panel__textarea')).toBeVisible();
 
     // Click clear
     await page.locator('.expanded-panel__action-btn').first().click();
 
     // Placeholder should return
-    await expect(page.locator('.expanded-panel__placeholder')).toBeVisible();
+    await expect(page.locator('.expanded-panel__textarea')).toHaveValue('');
 
     // Status message
     await expect(page.locator('.status-banner')).toContainText('已清空');
