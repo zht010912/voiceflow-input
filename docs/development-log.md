@@ -342,3 +342,57 @@
 - 唯一已知平台差异：`electron/main.cjs` 的 `type-text` 用 PowerShell → 需加 `darwin` 分支
 - GitHub Release 后续同时提供 Windows (.exe) 和 macOS (.dmg) 安装包
 - CLAUDE.md 同步更新跨平台协作章节
+
+---
+
+## Day 10 (2026-05-25) — 音视频文件导入与离线转写
+
+### 已完成
+
+**音频解码服务**
+- 新建 `src/services/audioDecoder.ts`：`decodeAudioFile` / `chunkAudio` 两个导出函数
+- 音频文件：`AudioContext.decodeAudioData()` 直接解码 → `OfflineAudioContext` 重采样 16kHz mono
+- 视频文件 fallback：`<video>` + `captureStream()` + `MediaRecorder` 提取音轨（Web 环境降级方案）
+- 重叠分段：10 秒/段 + 2 秒重叠，防止 ASR 边界丢失
+
+**主进程 FFmpeg 视频加速**
+- 新增 `ffmpeg-static` 依赖：主进程 `spawn` 子进程调 FFmpeg，`-f f32le -ar 16000 -ac 1` 直接输出 PCM
+- 视频提取从实时播放（10 分钟→10 分钟）加速到非实时（10 分钟→10-30 秒）
+- `select-file` IPC 分支：视频文件返回 `samples`（FFmpeg PCM），音频文件返回 `buffer`（Web Audio 解码）
+- `gh api` 下载 FFmpeg 二进制绕开 GitHub HTTPS 阻断（api.github.com 在国内可通）
+
+**导入按钮 + 进度反馈**
+- ExpandedPanel 操作栏新增「导入」按钮（仅在 Electron 下显示）
+- 解码阶段：`importProgress = '正在解码音频…'` / 转录阶段：`'正在转录… 2/5 段'`
+- CSS `@keyframes spinner-rotate` 圆形进度条，内联在按钮文字后
+- 逐段调用 `transcribeAudio` IPC，累积写入 textarea
+
+**UI 修复**
+- 设置面板高度不足（LLM"模型"字段被裁切一半）→ `EXPANDED_WITH_SETTINGS_HEIGHT` 780→860 + `.settings-body` 加 `max-height: 420px; overflow-y: auto`
+- 视频提取期间 FFmpeg 多线程吃满 CPU 导致 UI 卡顿 → 尝试 `-threads 2` / 临时文件方案均未完全解决，记录为已知限制
+
+### 问题与调整
+- `OfflineAudioContext.createMediaElementSource` 不存在（TypeScript 报错 + 运行时不存在）→ 视频改用 `captureStream()` + `MediaRecorder`
+- HTMLVideoElement 类型无 `captureStream` → `as any` 断言
+- `ffmpeg-static` 二进制从 GitHub 下载超时（国内网络阻断）→ `--ignore-scripts` + `gh api` 手动下载
+
+### 下一步
+- README 收尾更新 + 项目文档完善
+
+---
+
+## Day 11 (2026-05-25) — 文档收尾
+
+### 已完成
+- README 完善：功能列表 9→14 项，新增「项目亮点」节（离线可用、FFmpeg 加速、自适应 VAD、场景 LLM、跨平台），补充 ffmpeg-static 依赖
+- `docs/development-log.md` 追加 Days 10-11 开发记录
+- `docs/project-highlights.md` 追加导入功能技术亮点
+
+### 问题与调整
+- README 手工编辑时 "iOS 系统" → 修正为 "macOS"
+- 项目结构树不留 `node_modules/ffmpeg-static`（npm 管理，不属项目结构）
+
+### 下一步
+- 人工验收全部功能
+- Demo 视频录制
+- 构建 Windows 安装包
