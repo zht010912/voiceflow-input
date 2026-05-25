@@ -3,6 +3,7 @@ import type { AppState, AppAction } from '@/types';
 
 export const initialState: AppState = {
   transcript: '',
+  sentences: [],
   interimTranscript: '',
   language: 'zh-CN',
   isRecording: false,
@@ -18,6 +19,20 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return { ...state, transcript: action.payload };
     case 'APPEND_TRANSCRIPT':
       return { ...state, transcript: state.transcript + action.payload };
+    case 'ADD_SENTENCE': {
+      const sentences = [...state.sentences, action.payload];
+      return { ...state, sentences, transcript: state.transcript + action.payload.text };
+    }
+    case 'DELETE_SENTENCE': {
+      const sentences = state.sentences.filter((s) => s.id !== action.payload);
+      return { ...state, sentences, transcript: sentences.map((s) => s.text).join('') };
+    }
+    case 'UPDATE_SENTENCE': {
+      const sentences = state.sentences.map((s) =>
+        s.id === action.payload.id ? { ...s, text: action.payload.text } : s
+      );
+      return { ...state, sentences, transcript: sentences.map((s) => s.text).join('') };
+    }
     case 'SET_INTERIM_TRANSCRIPT':
       return { ...state, interimTranscript: action.payload };
     case 'SET_LANGUAGE':
@@ -35,7 +50,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'SET_DURATION':
       return { ...state, duration: action.payload };
     case 'CLEAR_TRANSCRIPT':
-      return { ...state, transcript: '', interimTranscript: '' };
+      return { ...state, transcript: '', interimTranscript: '', sentences: [] };
     case 'RESET':
       return initialState;
     default:
