@@ -40,8 +40,8 @@ let mainWindow = null;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 760,
-    height: 172,
+    width: 728,
+    height: 152,
     minWidth: 360,
     minHeight: 140,
     frame: false,
