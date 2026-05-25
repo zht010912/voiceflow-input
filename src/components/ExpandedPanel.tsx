@@ -19,6 +19,26 @@ export default function ExpandedPanel({ visible, settingsVisible, onToggleSettin
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // ── Draft state for editable textarea ──────────────────────────────
+  const [draft, setDraft] = useState(transcript);
+  const prevTranscriptRef = useRef(transcript);
+
+  useEffect(() => {
+    const prev = prevTranscriptRef.current;
+    if (transcript === '' && prev !== '') {
+      // Cleared externally (new recording)
+      setDraft('');
+    } else if (transcript.startsWith(prev) && transcript.length > prev.length) {
+      // ASR appended — sync draft and keep cursor at end
+      setDraft(transcript);
+    } else if (transcript !== prev) {
+      // Replaced or truncated
+      setDraft(transcript);
+    }
+    prevTranscriptRef.current = transcript;
+  }, [transcript]);
 
   // Click outside to close export menu
   useEffect(() => {
@@ -31,6 +51,12 @@ export default function ExpandedPanel({ visible, settingsVisible, onToggleSettin
     document.addEventListener('mousedown', handleClick);
     return () => document.removeEventListener('mousedown', handleClick);
   }, [showExportMenu]);
+
+  const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const value = e.target.value;
+    setDraft(value);
+    dispatch({ type: 'SET_TRANSCRIPT', payload: value });
+  }, [dispatch]);
 
   const handleClear = useCallback(() => {
     if (isEmpty) return;
@@ -108,18 +134,19 @@ export default function ExpandedPanel({ visible, settingsVisible, onToggleSettin
     <div className="expanded-panel">
       {/* ── Full transcript ──────────────────────────────────────────── */}
       <div className="expanded-panel__transcript">
-        {isEmpty ? (
-          <span className="expanded-panel__placeholder">暂无识别内容</span>
-        ) : (
-          <>
-            {transcript && <p className="expanded-panel__final">{transcript}</p>}
-            {interimTranscript && (
-              <p className="expanded-panel__interim">
-                <span className="expanded-panel__interim-label">识别中：</span>
-                {interimTranscript}
-              </p>
-            )}
-          </>
+        <textarea
+          ref={textareaRef}
+          className="expanded-panel__textarea"
+          value={draft}
+          onChange={handleChange}
+          placeholder="暂无识别内容"
+          aria-label="转录文本编辑区"
+        />
+        {interimTranscript && (
+          <p className="expanded-panel__interim">
+            <span className="expanded-panel__interim-label">识别中：</span>
+            {interimTranscript}
+          </p>
         )}
       </div>
 
