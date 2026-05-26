@@ -21,6 +21,9 @@ CC_WORKPLAN.md
 !.vscode/extensions.json
 .idea
 
+# Project retrospective (local only, not for GitHub)
+docs/retrospective/
+
 # Test outputs
 test-results
 playwright-report
