@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "skills": {
+    "competitor-analysis": {
+      "source": "assimovt/productskills",
+      "sourceType": "github",
+      "skillPath": "skills/competitor-analysis/SKILL.md",
+      "computedHash": "7b654731ad85789f00738f160c7b0af97c4ed6d87dfc301fef62f5985e2c88ea"
+    },
+    "feature-prioritization": {
+      "source": "assimovt/productskills",
+      "sourceType": "github",
+      "skillPath": "skills/feature-prioritization/SKILL.md",
+      "computedHash": "6367b2d8882c5f3b542594274b3441e79ae7b705b7070679fa5198b82f8a11b7"
+    },
+    "problem-validation": {
+      "source": "assimovt/productskills",
+      "sourceType": "github",
+      "skillPath": "skills/problem-validation/SKILL.md",
+      "computedHash": "544a91fb3dc7a3c691e23f42e11ad837be9e42bab5097c8a8c038b1a21a49456"
+    }
+  }
+}
