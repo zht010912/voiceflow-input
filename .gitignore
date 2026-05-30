@@ -34,3 +34,5 @@ release
 # OS
 .DS_Store
 Thumbs.db
+# Claude Code agent artifacts
+.agents/
