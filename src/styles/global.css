@@ -203,6 +203,21 @@ button, select, input, textarea,
   animation: orb-breathe 1.6s ease-in-out infinite;
 }
 
+/* ── Quota ring ──────────────────────────────────── */
+
+.status-orb__quota {
+  position: absolute;
+  inset: -6px;
+  width: 44px;
+  height: 44px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.status-orb__quota circle:first-child {
+  opacity: 0.18;
+}
+
 .status-orb--recording .status-orb__ring {
   border-color: rgba(129, 140, 248, 0.3);
   box-shadow: 0 0 24px rgba(129, 140, 248, 0.3);
