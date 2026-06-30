@@ -15,6 +15,7 @@ Validate problems with evidence, not opinions. A problem worth solving is one th
 Rate each dimension 1-5 based on evidence:
 
 ### Frequency (How often does this happen?)
+
 - 5: Daily or multiple times per day
 - 4: Weekly
 - 3: Monthly
@@ -22,6 +23,7 @@ Rate each dimension 1-5 based on evidence:
 - 1: Rarely or once
 
 ### Intensity (How painful is it when it happens?)
+
 - 5: Blocks critical work, causes real losses (money, time, reputation)
 - 4: Major friction, significant workarounds needed
 - 3: Annoying but manageable
@@ -29,6 +31,7 @@ Rate each dimension 1-5 based on evidence:
 - 1: Barely noticeable
 
 ### Existing Workarounds (Are people already trying to solve it?)
+
 - 5: Paying for imperfect solutions or built custom tools
 - 4: Cobbled together multi-tool workflows (spreadsheets + email + manual steps)
 - 3: Have a basic process but it's tedious
@@ -36,6 +39,7 @@ Rate each dimension 1-5 based on evidence:
 - 1: Haven't tried to solve it
 
 ### Willingness to Pay (Would they pay to make this go away?)
+
 - 5: Already spending money on partial solutions
 - 4: Have explicitly said they'd pay (and named a number)
 - 3: Would "probably" pay (hypothetical — discount this)
@@ -66,16 +70,19 @@ If your only evidence is survey responses or "my friend said," your validation i
 ## Go / No-Go Decision
 
 **Go** when:
+
 - Score 250+ with evidence across all four dimensions
 - At least 5 people independently describe the same problem
 - Someone has spent money or significant time on workarounds
 
 **Investigate more** when:
+
 - Score 100-249 with strong evidence on 2-3 dimensions
 - You've talked to fewer than 5 people
 - Workaround evidence is weak
 
 **Kill** when:
+
 - Score under 100
 - Nobody has tried to solve the problem themselves
 - "Willingness to pay" is entirely hypothetical

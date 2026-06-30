@@ -35,6 +35,7 @@ Example row:
 Plot competitors on two axes that matter to your ICP. Choose axes where you can credibly win at least one.
 
 Common axis pairs:
+
 - Ease of use vs Power/flexibility
 - Speed to value vs Depth of solution
 - Price vs Completeness
@@ -43,6 +44,7 @@ Common axis pairs:
 The empty quadrant is your opportunity. If no quadrant is empty, you need a different framing.
 
 Example (project management tools, ICP = small remote teams):
+
 ```
                     Powerful
                        |
@@ -54,6 +56,7 @@ Example (project management tools, ICP = small remote teams):
                        |
                     Simple
 ```
+
 Empty quadrant: Powerful + Easy. That's the opportunity.
 
 ## Strategic Gap Analysis

@@ -501,14 +501,15 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
         language: 'zh-CN',
         onResult: (text: string, isFinal: boolean) => {
           if (isFinal) {
-            // Final result — append to transcript and type
+            // bigmodel_async returns cumulative full text — replace, not append
             const staticResult = applyStaticCorrection(text);
             const processed = normalizeText(applyPunctuation(staticResult.corrected));
-            finalTextRef.current += processed;
-            setFinalTranscript(finalTextRef.current);
+            const prevLen = finalTextRef.current.length;
+            finalTextRef.current = processed;
+            setFinalTranscript(processed);
             setInterimTranscript('');
-            if (isElectron) {
-              window.electronAPI!.typeText(processed);
+            if (isElectron && processed) {
+              window.electronAPI!.typeText(processed, prevLen || 0);
             }
           } else {
             // Interim result — show live preview
