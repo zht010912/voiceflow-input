@@ -2,6 +2,8 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { applyStaticCorrection } from '../services/textCorrection';
 import { applyPunctuation } from '../services/punctuation';
 import { normalizeText } from '../services/textNormalizer';
+import { getASRMode, getVolcanoAPIKey } from '../services/asrManager';
+import { createOnlineASRSession } from '../services/onlineASR';
 import type { LanguageMode } from '../types';
 
 interface SpeechRecognitionState {
@@ -454,20 +456,160 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
     setIsListening(false);
   }, []);
 
+  // ── Float32 → Int16 conversion (for online ASR) ────────────────────
+
+  function float32ToInt16(floatSamples: Float32Array): Int16Array {
+    const intSamples = new Int16Array(floatSamples.length);
+    for (let i = 0; i < floatSamples.length; i++) {
+      const s = Math.max(-1, Math.min(1, floatSamples[i]));
+      intSamples[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+    }
+    return intSamples;
+  }
+
+  // ── Electron online mode: AudioContext → streaming WebSocket ASR ───
+
+  const startElectronOnline = useCallback(async () => {
+    abortRef.current = false;
+
+    try {
+      const apiKey = await getVolcanoAPIKey();
+      if (!apiKey) {
+        setError('请先在设置中配置火山引擎 API Key');
+        return;
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          noiseSuppression: true,
+          echoCancellation: true,
+          autoGainControl: true,
+        },
+      });
+      if (abortRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      streamRef.current = stream;
+
+      const audioCtx = new AudioContext({ sampleRate: SAMPLE_RATE });
+      audioCtxRef.current = audioCtx;
+
+      // Start online ASR session
+      const session = createOnlineASRSession({
+        apiKey,
+        language: 'zh-CN',
+        onResult: (text: string, isFinal: boolean) => {
+          if (isFinal) {
+            // Final result — append to transcript and type
+            const staticResult = applyStaticCorrection(text);
+            const processed = normalizeText(applyPunctuation(staticResult.corrected));
+            finalTextRef.current += processed;
+            setFinalTranscript(finalTextRef.current);
+            setInterimTranscript('');
+            if (isElectron) {
+              window.electronAPI!.typeText(processed);
+            }
+          } else {
+            // Interim result — show live preview
+            setInterimTranscript(text);
+          }
+        },
+        onError: (message: string) => {
+          setError(message);
+        },
+      });
+
+      await session.start();
+
+      // Store session ref for cleanup
+      const sessionRef = { current: session };
+
+      const source = audioCtx.createMediaStreamSource(stream);
+
+      // ── Wire audio: try AudioWorklet → fall back to ScriptProcessor ──
+      try {
+        const workletUrl = new URL('./audio-processor.worklet.js', window.location.href).href;
+        await audioCtx.audioWorklet.addModule(workletUrl);
+        const workletNode = new AudioWorkletNode(audioCtx, 'audio-processor');
+        workletNode.port.onmessage = (e: MessageEvent) => {
+          if (abortRef.current) return;
+          const intSamples = float32ToInt16(e.data.samples);
+          sessionRef.current.sendAudio(intSamples);
+        };
+        source.connect(workletNode);
+        workletNode.connect(audioCtx.destination);
+      } catch {
+        const processor = audioCtx.createScriptProcessor(FRAME_SIZE, 1, 1);
+        processor.onaudioprocess = (e: AudioProcessingEvent) => {
+          if (abortRef.current) return;
+          const floatSamples = new Float32Array(e.inputBuffer.getChannelData(0));
+          const intSamples = float32ToInt16(floatSamples);
+          sessionRef.current.sendAudio(intSamples);
+        };
+        source.connect(processor);
+        processor.connect(audioCtx.destination);
+      }
+
+      setIsListening(true);
+      setError(null);
+      setFinalTranscript('');
+      setInterimTranscript('');
+      finalTextRef.current = '';
+
+      // Store session for cleanup in stop
+      flushRef.current = async () => {
+        await sessionRef.current.stop();
+      };
+    } catch (err: any) {
+      if (err.name === 'NotAllowedError') {
+        setError('麦克风权限被拒绝，请在系统设置中允许麦克风访问');
+      } else if (err.name === 'NotFoundError') {
+        setError('未检测到麦克风设备，请检查麦克风连接');
+      } else {
+        setError(err.message || '无法访问麦克风');
+      }
+    }
+  }, []);
+
+  const stopElectronOnline = useCallback(async () => {
+    abortRef.current = true;
+
+    if (flushRef.current) {
+      await flushRef.current();
+      flushRef.current = null;
+    }
+
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close();
+      audioCtxRef.current = null;
+    }
+
+    setIsListening(false);
+  }, []);
+
   // ── F9 hotkey listener ─────────────────────────────────────────────
   useEffect(() => {
     if (!isElectron) return;
 
     const unsub = window.electronAPI!.onF9Pressed(() => {
+      const mode = getASRMode();
       if (isListeningRef.current) {
-        stopElectron();
+        if (mode === 'online') stopElectronOnline();
+        else stopElectron();
       } else {
-        startElectron();
+        if (mode === 'online') startElectronOnline();
+        else startElectron();
       }
     });
 
     return unsub;
-  }, [isElectron, startElectron, stopElectron]);
+  }, [isElectron, startElectron, stopElectron, startElectronOnline, stopElectronOnline]);
 
   // ── Notify main of recording state (overlay icon) ───────────────────
   useEffect(() => {
@@ -550,19 +692,29 @@ export default function useSpeechRecognition(): SpeechRecognitionState & SpeechR
 
   const startListening = useCallback((lang: LanguageMode = 'zh-CN') => {
     if (isElectron) {
-      startElectron();
+      const mode = getASRMode();
+      if (mode === 'online') {
+        startElectronOnline();
+      } else {
+        startElectron();
+      }
     } else {
       startWeb(lang);
     }
-  }, [isElectron, startElectron, startWeb]);
+  }, [isElectron, startElectron, startElectronOnline, startWeb]);
 
   const stopListening = useCallback(() => {
     if (isElectron) {
-      stopElectron();
+      const mode = getASRMode();
+      if (mode === 'online') {
+        stopElectronOnline();
+      } else {
+        stopElectron();
+      }
     } else {
       stopWeb();
     }
-  }, [isElectron, stopElectron, stopWeb]);
+  }, [isElectron, stopElectron, stopElectronOnline, stopWeb]);
 
   useEffect(() => {
     return () => {

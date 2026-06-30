@@ -1,6 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { configureLLM, getCustomWords, saveCustomWords } from '../services/textCorrection';
+import { getASRMode, setASRMode, getVolcanoAPIKey, saveVolcanoAPIKey } from '../services/asrManager';
+import { useAppState, useAppDispatch } from '../context/AppContext';
 import type { CustomWord } from '../services/textCorrection';
+import type { ASRMode } from '../types';
 
 // ── Hotkey logic ──────────────────────────────────────────────────────
 
@@ -119,6 +122,36 @@ export default function SettingsPanel({ visible }: Props) {
   const [customWords, setCustomWords] = useState<CustomWord[]>(() => getCustomWords());
   const [cwFrom, setCwFrom] = useState('');
   const [cwTo, setCwTo] = useState('');
+
+  // ASR mode state
+  const { asrMode } = useAppState();
+  const dispatch = useAppDispatch();
+  const [asrModeLocal, setAsrModeLocal] = useState<ASRMode>(() => getASRMode());
+  const [volcanoKey, setVolcanoKey] = useState('');
+  const [volcanoKeyLoaded, setVolcanoKeyLoaded] = useState(false);
+
+  // Load Volcano API key on mount
+  useEffect(() => {
+    getVolcanoAPIKey().then((key) => {
+      setVolcanoKey(key);
+      setVolcanoKeyLoaded(true);
+    });
+  }, []);
+
+  // Sync asrMode from AppContext
+  useEffect(() => {
+    setAsrModeLocal(asrMode);
+  }, [asrMode]);
+
+  const handleASRModeChange = useCallback((mode: ASRMode) => {
+    setAsrModeLocal(mode);
+    setASRMode(mode);
+    dispatch({ type: 'SET_ASR_MODE', payload: mode });
+  }, [dispatch]);
+
+  const handleVolcanoKeySave = useCallback(async () => {
+    await saveVolcanoAPIKey(volcanoKey);
+  }, [volcanoKey]);
 
   const handleAddCustomWord = useCallback(() => {
     const from = cwFrom.trim();
@@ -254,6 +287,58 @@ export default function SettingsPanel({ visible }: Props) {
             ))}
           </div>
           <span className="expanded-panel__hint">快=0.25s · 中=0.32s · 慢=0.45s，下次录音起效</span>
+        </div>
+
+        {/* ── ASR Engine ──────────────────────────────────────── */}
+        <div className="settings-section">
+          <span className="settings-label">语音识别引擎</span>
+          <div className="settings-row">
+            <button
+              className={`btn settings-sm-btn ${asrModeLocal === 'online' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => handleASRModeChange('online')}
+              type="button"
+            >
+              在线（推荐）
+            </button>
+            <button
+              className={`btn settings-sm-btn ${asrModeLocal === 'offline' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => handleASRModeChange('offline')}
+              type="button"
+            >
+              离线
+            </button>
+          </div>
+          <span className="expanded-panel__hint">
+            {asrModeLocal === 'online'
+              ? '火山引擎 Seed-ASR 2.0 · 流式边说边出 · 免费 20h/月'
+              : 'sherpa-onnx SenseVoice · 本地推理 · 无需网络'}
+          </span>
+
+          {asrModeLocal === 'online' && (
+            <div className="settings-fields" style={{ marginTop: '10px' }}>
+              <div className="settings-field">
+                <label className="settings-field-label">
+                  火山引擎 API Key{volcanoKey ? ' · 已配置' : ''}
+                </label>
+                <input
+                  className="settings-input"
+                  type="password"
+                  value={volcanoKey}
+                  onChange={(e) => setVolcanoKey(e.target.value)}
+                  placeholder={volcanoKeyLoaded ? (volcanoKey ? '●●●●●●●●' : '粘贴 API Key…') : '加载中…'}
+                />
+              </div>
+              <div className="settings-actions">
+                <button className="btn btn-primary settings-sm-btn" onClick={handleVolcanoKeySave} type="button">
+                  保存
+                </button>
+              </div>
+              <span className="expanded-panel__hint">
+                获取方式：火山引擎控制台 → 语音技术 → 豆包语音识别 →
+                免费 20 小时/月
+              </span>
+            </div>
+          )}
         </div>
 
         {/* ── LLM ────────────────────────────────────────────── */}

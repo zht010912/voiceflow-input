@@ -30,6 +30,24 @@ export interface ElectronAPI {
   getExportSettings(): Promise<{ lastExportDir?: string; defaultExportFormat?: string }>;
   /** Open file dialog and read an audio/video file. Video files return pre-extracted PCM samples (16kHz mono). */
   selectFile(): Promise<{ filePath: string; name: string; buffer?: ArrayBuffer; samples?: ArrayBuffer } | null>;
+  /** ── Online ASR (Volcano Engine WebSocket proxy via main process) ── */
+  /** Start an online streaming ASR session. Returns session id. */
+  onlineASRStart(config: { apiKey: string; resourceId: string; language: string }): Promise<string>;
+  /** Send an audio chunk (Int16Array PCM) to the online ASR session. */
+  onlineASRSendAudio(sessionId: string, samples: Int16Array): Promise<void>;
+  /** Stop the online ASR session and flush remaining audio. */
+  onlineASRStop(sessionId: string): Promise<void>;
+  /** Subscribe to online ASR streaming results. Returns unsubscribe function. */
+  onOnlineASRResult(callback: (result: OnlineASRResult) => void): () => void;
+  /** Subscribe to online ASR session errors. Returns unsubscribe function. */
+  onOnlineASRError(callback: (error: { sessionId: string; message: string }) => void): () => void;
+}
+
+/** 在线 ASR 流式结果 */
+export interface OnlineASRResult {
+  sessionId: string;
+  text: string;
+  isFinal: boolean;
 }
 
 declare global {
@@ -37,6 +55,9 @@ declare global {
     electronAPI?: ElectronAPI;
   }
 }
+
+/** ASR 引擎模式 */
+export type ASRMode = 'online' | 'offline';
 
 /** 语言模式 */
 export type LanguageMode = 'zh-CN' | 'en-US' | 'mixed';
@@ -93,6 +114,8 @@ export interface AppState {
   language: LanguageMode;
   /** 是否正在录音 */
   isRecording: boolean;
+  /** ASR 引擎模式 */
+  asrMode: ASRMode;
   /** 浏览器是否支持语音识别 */
   isSupported: boolean;
   /** 错误信息 */
@@ -118,5 +141,6 @@ export type AppAction =
   | { type: 'SET_STATUS_MESSAGE'; payload: string }
   | { type: 'CLEAR_STATUS_MESSAGE' }
   | { type: 'SET_DURATION'; payload: number }
+  | { type: 'SET_ASR_MODE'; payload: ASRMode }
   | { type: 'CLEAR_TRANSCRIPT' }
   | { type: 'RESET' };

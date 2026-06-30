@@ -42,4 +42,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Import audio/video file for offline transcription
   selectFile: () => ipcRenderer.invoke('select-file'),
+
+  // ── Online ASR (Volcano Engine) ──
+  onlineASRStart: (config) => ipcRenderer.invoke('online-asr-start', config),
+  onlineASRSendAudio: (sessionId, samples) => ipcRenderer.invoke('online-asr-send-audio', sessionId, samples),
+  onlineASRStop: (sessionId) => ipcRenderer.invoke('online-asr-stop', sessionId),
+
+  onOnlineASRResult: (callback) => {
+    const handler = (_event, result) => callback(result);
+    ipcRenderer.on('online-asr-result', handler);
+    return () => ipcRenderer.removeListener('online-asr-result', handler);
+  },
+
+  onOnlineASRError: (callback) => {
+    const handler = (_event, error) => callback(error);
+    ipcRenderer.on('online-asr-error', handler);
+    return () => ipcRenderer.removeListener('online-asr-error', handler);
+  },
 });
