@@ -672,7 +672,7 @@ ipcMain.handle('online-asr-start', async (_event, config) => {
 ipcMain.handle('online-asr-send-audio', async (_event, sessionId, samples) => {
   const session = onlineASRSessions.get(sessionId);
   if (!session || session.ws.readyState !== WebSocket.OPEN) {
-    throw new Error('ASR session not active');
+    return; // session already stopped, discard trailing audio frames silently
   }
 
   const arr = new Int16Array(samples);

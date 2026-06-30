@@ -136,11 +136,7 @@ scripts/
 
 ## Markdown 文件规范
 
-**每次 `.md` 文件写入或编辑完毕后，必须自动执行 markdownlint 检查并清零所有问题：**
-
-```bash
-npx markdownlint-cli <文件路径>
-```
+格式自动修复已由 Hook（`PostToolUse` + `markdownlint --fix`）保障。
 
 ### 常见规则速查
 
@@ -153,8 +149,6 @@ npx markdownlint-cli <文件路径>
 | MD036 | 不用粗体代替标题，用 `###` |
 | MD040 | 代码块要指定语言（如 ` ```text `） |
 | MD013 | 行宽不超过 80 字符 |
-
-> 不需要用户提醒，自动执行验证。
 
 ## VoiceFlow 语音输入采集流程
 
@@ -206,7 +200,7 @@ npx markdownlint-cli <文件路径>
 
   ```bash
   git checkout dev
-  git pull origin dev   # 如果网络不通，用 gh auth setup-git 后再试
+  git pull origin dev   # 网络不通时触发 git-push skill 配置认证后再试
   git checkout -b feature/<功能名>
   ```
 
@@ -255,68 +249,20 @@ commit 类型：`feat` 新功能 | `fix` 修 bug | `docs` 文档 | `refactor` �
 
 ### 环节 4：推送
 
-**重要**：国内网络直连 GitHub HTTPS 会被墙，必须用 gh CLI 认证通道。
+**重要**：国内网络直连 GitHub HTTPS 会被墙，推送必须走 gh CLI 认证通道。
 
-**Push 经验总结**：
-
-- `github.com:443` 在国内间歇性被阻断（ICMP ping 可通但 TCP 不通）
-- `api.github.com` 通常可通（gh CLI 的 API 调用走此端点）
-- **推送前先 ping github.com 确认连通性**，ping 不通时不要反复重试 push
-- 连通时：`gh auth setup-git` → `git push` 一条命令即可
-- 不连通时：HTTPS/SSH 均不可用，等网络恢复或使用 VPN/代理
-
-```bash
-# 每次 push 前先执行（一次配置，会话内有效）
-"/c/Program Files/GitHub CLI/gh.exe" auth setup-git
-
-# 推送分支
-git push -u origin feature/<功能名>
-```
-
-gh CLI 位于 `C:/Program Files/GitHub CLI/gh.exe`，bash 环境中不在 PATH，需用完整路径调用。
+**触发 `git-push` skill**（用户级 skill），自动执行：网络检测 → 分支检查 → gh auth → push。
+流程细节和故障处理见 skill 定义。
 
 ### 环节 5：创建 PR
 
-```bash
-"/c/Program Files/GitHub CLI/gh.exe" pr create \
-  --base dev \
-  --head feature/<功能名> \
-  --title "feat: <简短标题>" \
-  --body "$(cat <<'EOF'
-## 改动
-- <改动1>
-- <改动2>
-
-## 验证
-- typecheck 通过
-- N 个单元测试全过
-- <其他验证>
-EOF
-)"
-```
-
-PR 创建后会输出 URL，告知用户 review 并 merge。
+触发 `git-push` skill，自动执行 PR 创建。PR 描述包含改动列表和验证结果。
+创建后输出 URL，告知用户 review 并 merge。
 
 ### 环节 6：收尾（用户 merge PR 后）
 
-```bash
-# 1. 切回 dev 并拉取最新
-git checkout dev
-git pull origin dev
-
-# 2. 删除本地 feature 分支
-git branch -d feature/<功能名>
-
-# 3. 删除远程 feature 分支（用 gh API，因为 git push --delete 走 HTTPS 会超时）
-"/c/Program Files/GitHub CLI/gh.exe" api -X DELETE "repos/zxl739563-collab/voiceflow-input/git/refs/heads/feature/<功能名>"
-
-# 4. 清理本地缓存的远程分支引用
-git update-ref -d refs/remotes/origin/feature/<功能名>
-git remote prune origin  # 如果网络通的话
-
-# 5. 删除其他残留的旧 feature 分支（如有）
-git branch -a  # 查看所有分支
-```
+触发 `git-push` skill，自动执行：切回 dev → 删本地分支 → 删远程分支（gh API）→ 清理缓存。
+详细步骤见 skill 定义。
 
 ### 环节 7：确认状态
 

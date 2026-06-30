@@ -21,7 +21,8 @@ CC_WORKPLAN.md
 !.vscode/extensions.json
 .idea
 
-# Project retrospective (local only, not for GitHub)
+# Project planning and retrospective (local only, not for GitHub)
+docs/planning/
 docs/retrospective/
 
 # Test outputs
