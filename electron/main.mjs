@@ -4,8 +4,10 @@ import path from 'path';
 import fs from 'fs';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
+import crypto from 'crypto';
 
 const require = createRequire(import.meta.url);
+const WebSocket = require('ws');
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -342,7 +344,7 @@ ipcMain.handle('quit-app', async () => {
 const ENV_PATH = process.env.VITE_DEV_SERVER_URL
   ? path.join(__dirname, '..', '.env')
   : path.join(app.getPath('userData'), '.env');
-const ENV_KEY_PREFIX = 'VITE_LLM_';
+const ENV_KEY_PREFIX = 'VITE_';
 
 function parseEnvFile(content) {
   const result = {};
@@ -524,6 +526,179 @@ function generateTxtContent(payload) {
   ];
   return lines.join('\n');
 }
+
+// ── IPC: Online ASR (Volcano Engine WebSocket proxy) ──────────────────
+
+const onlineASRSessions = new Map(); // sessionId → { ws, config }
+
+function buildOnlineASRHeader(msgType, payloadSize, isLast = false) {
+  const header = Buffer.alloc(4);
+  // Protocol version (4bit) = 1, Header size (4bit) = 1
+  header[0] = 0x11;
+  // Message type (4bit): 1=full client request, 2=audio only
+  // Message type flags (4bit): 0=none, 3=last package
+  const typeVal = msgType === 'request' ? 0x10 : 0x20;
+  const flags = isLast ? 0x03 : 0x00;
+  header[1] = typeVal | flags;
+  // Serialization (4bit) = 1 (JSON), Compression (4bit) = 0 (none)
+  header[2] = 0x10;
+  header[3] = 0x00;
+  // Payload size (4 bytes, big-endian uint32)
+  const sizeBuf = Buffer.alloc(4);
+  sizeBuf.writeUInt32BE(payloadSize, 0);
+  return Buffer.concat([header, sizeBuf]);
+}
+
+function parseOnlineASRResponse(data) {
+  try {
+    const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
+    // Find first '{' — skip variable-length binary header
+    const start = buf.indexOf(0x7B); // '{' = 0x7B
+    if (start < 0) return null;
+    const json = buf.subarray(start).toString('utf-8');
+    return JSON.parse(json);
+  } catch (err) {
+    console.error('[VoiceFlow] parseOnlineASRResponse error:', err.message, 'first bytes:', Buffer.isBuffer(data) ? data.subarray(0, 16).toString('hex') : String(data).slice(0, 16));
+    return null;
+  }
+}
+
+ipcMain.handle('online-asr-start', async (_event, config) => {
+  const sessionId = Date.now().toString(36) + Math.random().toString(36).slice(2);
+  const { apiKey, resourceId, language } = config;
+
+  try {
+    const wsUrl = 'wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async';
+    const requestId = crypto.randomUUID();
+    const ws = new WebSocket(wsUrl, {
+      headers: {
+        'X-Api-Key': apiKey,
+        'X-Api-Resource-Id': resourceId || 'volc.seedasr.sauc.duration',
+        'X-Api-Request-Id': requestId,
+        'X-Api-Sequence': '-1',
+        'X-Api-Connect-Id': sessionId,
+      },
+    });
+
+    let connected = false;
+
+    ws.on('unexpected-response', (_req, res) => {
+      let body = '';
+      res.on('data', (chunk) => { body += chunk.toString(); });
+      res.on('end', () => {
+        const detail = `403 详情: ${body}`;
+        console.error('[VoiceFlow] Online ASR auth rejected:', res.statusCode, body);
+        console.error('[VoiceFlow] 请求 URL:', wsUrl);
+        console.error('[VoiceFlow] 请求 Headers:', JSON.stringify({
+          'x-api-key': apiKey ? '***' + apiKey.slice(-4) : 'MISSING',
+          'X-Api-Resource-Id': resourceId || 'volc.seedasr.sauc.duration',
+        }));
+        if (mainWindow) {
+          mainWindow.webContents.send('online-asr-error', {
+            sessionId,
+            message: `认证失败 (${res.statusCode}): ${body || detail}`,
+          });
+        }
+      });
+    });
+
+    ws.on('open', () => {
+      console.log('[VoiceFlow] Online ASR WebSocket connected, request sent');
+      connected = true;
+      const fullRequest = {
+        user: { uid: 'voiceflow-user' },
+        audio: {
+          format: 'pcm',
+          rate: 16000,
+          bits: 16,
+          channel: 1,
+          language: language || 'zh-CN',
+        },
+        request: {
+          model_name: 'bigmodel',
+          enable_itn: true,
+          enable_punc: true,
+          enable_nonstream: true,
+          result_type: 'full',
+        },
+      };
+      const jsonStr = JSON.stringify(fullRequest);
+      const payload = Buffer.from(jsonStr, 'utf-8');
+      const header = buildOnlineASRHeader('request', payload.length);
+      ws.send(Buffer.concat([header, payload]));
+    });
+
+    ws.on('message', (data) => {
+      console.log('[VoiceFlow] msg type:', typeof data, 'isBuffer:', Buffer.isBuffer(data), 'len:', data.length || (Buffer.isBuffer(data) ? data.length : '?'));
+      const result = parseOnlineASRResponse(data);
+      console.log('[VoiceFlow] parsed:', result ? 'OK' : 'NULL');
+      if (result && mainWindow) {
+        const text = result.result?.text || '';
+        // isFinal: true when utterance is complete (nonstream result)
+        const isFinal = result.result?.utterances?.[0]?.definite === true || false;
+        if (text) {
+          console.log('[VoiceFlow] IPC sending result:', text, 'isFinal:', isFinal);
+          mainWindow.webContents.send('online-asr-result', {
+            sessionId,
+            text,
+            isFinal,
+          });
+        }
+      }
+    });
+
+    ws.on('error', (err) => {
+      console.error('[VoiceFlow] Online ASR WebSocket error:', err.message);
+      if (mainWindow) {
+        mainWindow.webContents.send('online-asr-error', {
+          sessionId,
+          message: err.message || 'WebSocket 连接失败',
+        });
+      }
+    });
+
+    ws.on('close', () => {
+      onlineASRSessions.delete(sessionId);
+    });
+
+    onlineASRSessions.set(sessionId, { ws, config });
+    return sessionId;
+  } catch (err) {
+    console.error('[VoiceFlow] Failed to start online ASR:', err.message);
+    throw err;
+  }
+});
+
+ipcMain.handle('online-asr-send-audio', async (_event, sessionId, samples) => {
+  const session = onlineASRSessions.get(sessionId);
+  if (!session || session.ws.readyState !== WebSocket.OPEN) {
+    throw new Error('ASR session not active');
+  }
+
+  const arr = new Int16Array(samples);
+  const payload = Buffer.from(arr.buffer);
+  const header = buildOnlineASRHeader('audio', payload.length);
+  session.ws.send(Buffer.concat([header, payload]));
+});
+
+ipcMain.handle('online-asr-stop', async (_event, sessionId) => {
+  const session = onlineASRSessions.get(sessionId);
+  if (!session) return;
+
+  // Send last package (empty payload with isLast flag)
+  const header = buildOnlineASRHeader('audio', 0, true);
+  const sizeBuf = Buffer.alloc(4);
+  sizeBuf.writeUInt32BE(0, 0);
+  session.ws.send(Buffer.concat([header, sizeBuf]));
+
+  // Give server time to flush, then close
+  setTimeout(() => {
+    if (session.ws.readyState === WebSocket.OPEN) {
+      session.ws.close();
+    }
+    onlineASRSessions.delete(sessionId);
+  }, 1000);
+});
 
 // ── App lifecycle ─────────────────────────────────────────────────────
 app.whenReady().then(() => {

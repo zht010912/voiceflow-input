@@ -7,6 +7,7 @@ export const initialState: AppState = {
   interimTranscript: '',
   language: 'zh-CN',
   isRecording: false,
+  asrMode: 'online',
   isSupported: true,
   error: null,
   statusMessage: null,
@@ -49,6 +50,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return { ...state, statusMessage: null };
     case 'SET_DURATION':
       return { ...state, duration: action.payload };
+    case 'SET_ASR_MODE':
+      return { ...state, asrMode: action.payload };
     case 'CLEAR_TRANSCRIPT':
       return { ...state, transcript: '', interimTranscript: '', sentences: [] };
     case 'RESET':

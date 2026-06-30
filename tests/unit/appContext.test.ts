@@ -18,8 +18,12 @@ describe('appReducer', () => {
       expect(initialState.statusMessage).toBeNull();
     });
 
-    it('should contain exactly 9 fields', () => {
-      expect(Object.keys(initialState)).toHaveLength(9);
+    it('should contain exactly 10 fields', () => {
+      expect(Object.keys(initialState)).toHaveLength(10);
+    });
+
+    it('should have asrMode default to online', () => {
+      expect(initialState.asrMode).toBe('online');
     });
   });
 
