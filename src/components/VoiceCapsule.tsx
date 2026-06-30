@@ -7,6 +7,8 @@ import { normalizeText } from '@/services/textNormalizer';
 import { countWords } from '@/services/exportService';
 import { saveSession } from '@/services/historyService';
 import { addDailyWords } from '@/services/statsService';
+import { addUsage } from '@/services/quotaService';
+import { getASRMode } from '@/services/asrManager';
 import type { SceneMode } from '@/types';
 import StatusOrb from './StatusOrb';
 import Waveform from './Waveform';
@@ -156,6 +158,7 @@ export default function VoiceCapsule({ onToggleExpand }: Props) {
         const texts = sns.map((s) => s.text);
         saveSession(texts, elapsed);
         addDailyWords(countWords(texts.join('')));
+        if (getASRMode() === 'online') addUsage(elapsed);
       }
     } else {
       dispatch({ type: 'CLEAR_TRANSCRIPT' });
