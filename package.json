@@ -1,7 +1,7 @@
 {
   "name": "voiceflow-input",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "main": "electron/main.mjs",
   "description": "VoiceFlow｜智能语音输入助手 — 面向多场景文本输入的智能语音输入法原型",
   "type": "module",
@@ -54,10 +54,12 @@
       "package.json"
     ],
     "asarUnpack": [
-      "vendor/**"
+      "vendor/**",
+      "node_modules/ffmpeg-static/**"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "signAndEditExecutable": false
     },
     "mac": {
       "target": "dmg"
